@@ -135,3 +135,10 @@
 - Play ストアからインストール済み
 
 → 「AICore が stub 版」という仮説は棄却。AICore 本体は正常に入っている。それでも checkStatus／generateContent がメッセージなし例外で落ちる。プラグイン側の buildRequest は config を安全に読む実装で、NPE は ML Kit の generateContent 内部＝AICore とのやり取りの中で起きている。残る未実施の切り分け: ①再起動後の再試行（AICore サービスの状態リセット）②他の Nano 機能（Gmail の作成支援等）が動くか＝端末全体か／このアプリだけか ③別パッケージ検証版（2026-11-23 に成功した方式）を現行コードで作り直しての再現確認。
+
+## 2026-11-28 解決: release の R8 が原因だった
+
+- Pixel 10 Pro で状態確認・生成が理由なし NPE で失敗していた件、原因は Flutter Gradle プラグインが条件付きで有効化していた release の minify（R8）。R8 が ML Kit GenAI のクラスを変換し、AICore 連携が壊れていた。
+- 切り分け: R8 無効の検証ビルド（vc16）で実機生成に成功 → 確定。別パッケージ検証ビルド（B）は不要になり未交付。
+- 正式対応: v0.5.3（PR #19）で release の isMinifyEnabled / isShrinkResources を明示的に false にした。調査の全記録は docs/ONDEVICE_NPE_INVESTIGATION.md。
+- 教訓: 「minify 指定なし＝R8 は動かない」は誤り。この Flutter 構成では release で R8 が動く前提で考える。
