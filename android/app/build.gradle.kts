@@ -73,6 +73,14 @@ android {
             }
         }
         release {
+            // v0.5.3: R8 を明示的に無効化する。Flutter Gradle プラグインが
+            // 条件付きで release の minify を有効化しており、R8 が ML Kit
+            // GenAI のクラスを変換すると Pixel 10 Pro 実機で AICore 連携が
+            // 理由なし NullPointerException で失敗した（状態確認・生成とも）。
+            // R8 無効の検証ビルドで生成成功を確認済み（2026-11-28）。
+            // 詳細: docs/ONDEVICE_NPE_INVESTIGATION.md
+            isMinifyEnabled = false
+            isShrinkResources = false
             if (hasDedicatedSigning) {
                 signingConfig = signingConfigs.getByName("horihori")
             }
