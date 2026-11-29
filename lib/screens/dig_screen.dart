@@ -947,6 +947,12 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
+                  // v0.6.0: コンセプトが決まっているアイデアでは、掘りながら
+                  // いつでも見返せるよう上部に小さく固定表示する。
+                  if (idea.conceptSet != null) ...[
+                    const SizedBox(height: 10),
+                    _ConceptStrip(conceptSet: idea.conceptSet!),
+                  ],
                   const SizedBox(height: 12),
                   Expanded(
                     child: _busy
@@ -1205,6 +1211,52 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// v0.6.0: 深掘り中にコンセプトとピラーを見返すための細い帯。
+/// 圧迫しないよう、コンセプト1行＋ピラーは小さな文字で並べる。
+class _ConceptStrip extends StatelessWidget {
+  final ConceptSet conceptSet;
+  const _ConceptStrip({required this.conceptSet});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.lightbulb_outline, size: 15),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  conceptSet.concept,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            conceptSet.pillars
+                .asMap()
+                .entries
+                .map((e) => '${e.key + 1}. ${e.value}')
+                .join('　'),
+            style: TextStyle(fontSize: 12, height: 1.5, color: muted),
+          ),
         ],
       ),
     );

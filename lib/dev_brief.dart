@@ -12,6 +12,19 @@ String buildDevBrief(Idea idea, {PlanMemo? memo}) {
   buf.writeln('アプリ開発の指示書: ${input?.title ?? idea.title}');
   buf.writeln();
 
+  // v0.6.0: コンセプト＋コアピラーがあれば冒頭に置く（開発の物差し）。
+  final conceptSet = idea.conceptSet;
+  if (conceptSet != null) {
+    buf.writeln('## コンセプト');
+    buf.writeln(conceptSet.concept);
+    buf.writeln();
+    buf.writeln('## コアピラー（守るべき柱）');
+    for (var i = 0; i < conceptSet.pillars.length; i++) {
+      buf.writeln('${i + 1}. ${conceptSet.pillars[i]}');
+    }
+    buf.writeln();
+  }
+
   if (memo == null) {
     buf.writeln('（まだ企画メモがない）');
   } else if (reviewed) {
