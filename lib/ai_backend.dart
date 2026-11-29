@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show Listenable;
 import 'package:http/http.dart' as http;
 
 import 'app_config.dart';
+import 'concept_draft.dart';
 import 'dig_mode.dart';
 import 'chatgpt_backend.dart';
 import 'on_device_backend.dart';
@@ -59,6 +60,9 @@ abstract class AiBackend {
 
   /// 名前候補を必ず3件返す（項目6）。
   Future<List<String>> nameCandidates({required Idea idea});
+
+  /// コンセプト＋コアピラー3つの下書きを作る（v0.6.0）。企画メモが前提。
+  Future<ConceptSet> draftConcept({required Idea idea});
   bool get isRemote;
 }
 
@@ -330,6 +334,7 @@ class GeminiBackend implements GuidedDigBackend {
         style: style,
         viewpoint: viewpoint,
         contrarian: contrarianDue,
+        conceptSet: idea.conceptSet,
       ),
       _questionSchema,
     );
@@ -357,6 +362,7 @@ class GeminiBackend implements GuidedDigBackend {
         style: style,
         reviewDraft: reviewDraft,
         structuredOutput: true,
+        conceptSet: idea.conceptSet,
       ),
       reviewDraft ? Prompts.reviewMemoSchema : _memoSchema,
     );
@@ -381,6 +387,22 @@ class GeminiBackend implements GuidedDigBackend {
     final names = Prompts.parseNameCandidates(text);
     if (names.length < 3) throw GeminiFailure.invalidResponse;
     return names;
+  }
+
+  @override
+  Future<ConceptSet> draftConcept({required Idea idea}) async {
+    if (idea.memos.isEmpty) throw GeminiFailure.invalidResponse;
+    final text = await _generate(
+      Prompts.conceptDraft(
+        title: idea.title,
+        note: idea.note,
+        memo: idea.memos.last,
+      ),
+      Prompts.conceptSchema,
+    );
+    final concept = Prompts.parseConcept(text);
+    if (concept == null) throw GeminiFailure.invalidResponse;
+    return concept;
   }
 }
 
@@ -484,6 +506,22 @@ class LocalBackend implements GuidedDigBackend {
       title: idea.title,
       memo: idea.memos.isEmpty ? null : idea.memos.last,
     );
+  }
+
+  @override
+  Future<ConceptSet> draftConcept({required Idea idea}) async {
+    final memo = idea.memos.isEmpty
+        ? PlanMemo(
+            what: idea.title,
+            who: '',
+            why: '',
+            how: '',
+            nextStep: '',
+            createdAt: idea.createdAt,
+            version: 1,
+          )
+        : idea.memos.last;
+    return LocalConceptDraft.generate(memo: memo);
   }
 }
 
@@ -821,5 +859,18 @@ class ResilientBackend implements GuidedDigBackend {
       templateOnly: templateOnly,
     );
     return names;
+  }
+
+  @override
+  Future<ConceptSet> draftConcept({
+    required Idea idea,
+    bool templateOnly = false,
+  }) async {
+    final (concept, source) = await _run(
+      (b) => b.draftConcept(idea: idea),
+      () => local.draftConcept(idea: idea),
+      templateOnly: templateOnly,
+    );
+    return concept.copyWith(source: source);
   }
 }
