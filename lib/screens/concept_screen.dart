@@ -1,0 +1,268 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../ai_backend.dart';
+import '../models.dart';
+import '../store.dart';
+import '../widgets/glass.dart';
+
+/// v0.6.0: コンセプト＋コアピラー3つの定義・編集画面。
+///
+/// 企画メモができたアイデアに対して、AIの下書きを土台に本人が直して確定する。
+/// 保存したコンセプトは以降の深掘り（質問生成・まとめ）のプロンプトと
+/// 深掘り画面の表示に使われ、アイデアがぶれないようにする。
+class ConceptScreen extends StatefulWidget {
+  final IdeaStore store;
+  final Idea idea;
+  const ConceptScreen({super.key, required this.store, required this.idea});
+
+  @override
+  State<ConceptScreen> createState() => _ConceptScreenState();
+}
+
+class _ConceptScreenState extends State<ConceptScreen>
+    with WidgetsBindingObserver {
+  late final ResilientBackend _backend;
+  final _conceptController = TextEditingController();
+  final _pillarControllers = List.generate(3, (_) => TextEditingController());
+  AiPhase? _phase;
+  bool _loading = false;
+  bool _saving = false;
+  String? _error;
+  AnswerSource? _draftSource;
+
+  Idea get idea => widget.idea;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _backend = widget.store.backend()
+      ..onPhase = (phase) {
+        if (mounted) setState(() => _phase = phase);
+      };
+    final existing = idea.conceptSet;
+    if (existing != null) {
+      _fill(existing);
+    } else {
+      // 未定義なら開いた直後にAIの下書きを作る（失敗時は定型に倒れる）。
+      unawaited(_generate());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _backend.cancelPending();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _conceptController.dispose();
+    for (final c in _pillarControllers) {
+      c.dispose();
+    }
+    _backend.dispose();
+    super.dispose();
+  }
+
+  void _fill(ConceptSet set) {
+    _conceptController.text = set.concept;
+    for (var i = 0; i < 3; i++) {
+      _pillarControllers[i].text = i < set.pillars.length ? set.pillars[i] : '';
+    }
+    _draftSource = set.source;
+  }
+
+  Future<void> _generate() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _phase = null;
+    });
+    try {
+      final draft = await _backend.draftConcept(idea: idea);
+      if (!mounted) return;
+      setState(() => _fill(draft));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = '下書きを作れませんでした。通信状態を確認して、もう一度お試しください。');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _loadingLabel() => switch (_phase) {
+    AiPhase.onDevice => '端末AIでコンセプトを考えています…',
+    AiPhase.chatGpt => 'ChatGPTでコンセプトを考えています…',
+    AiPhase.cloud => 'Geminiでコンセプトを考えています…',
+    null => 'コンセプトを考えています…',
+  };
+
+  bool get _canSave {
+    if (_loading || _saving) return false;
+    if (_conceptController.text.trim().isEmpty) return false;
+    return _pillarControllers.every((c) => c.text.trim().isNotEmpty);
+  }
+
+  Future<void> _save() async {
+    if (!_canSave) return;
+    setState(() => _saving = true);
+    final previous = idea.conceptSet;
+    idea.conceptSet = ConceptSet(
+      concept: _conceptController.text.trim(),
+      pillars: [for (final c in _pillarControllers) c.text.trim()],
+      updatedAt: DateTime.now(),
+      source: _draftSource,
+    );
+    try {
+      await widget.store.updateIdea(idea);
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (_) {
+      idea.conceptSet = previous;
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('保存できませんでした。もう一度お試しください。')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('コンセプト'),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+        ),
+        body: SafeArea(
+          top: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              Text(
+                '「${idea.title}」の芯を決めます。保存したコンセプトとピラーは、これからの深掘りの質問とまとめに使われます。',
+                style: const TextStyle(fontSize: 14, height: 1.6),
+              ),
+              const SizedBox(height: 16),
+              if (_loading)
+                GlassCard(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 14),
+                      Text(
+                        _loadingLabel(),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 15),
+                      ),
+                    ],
+                  ),
+                )
+              else if (_error != null)
+                GlassCard(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 14, height: 1.6),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: kButtonFill,
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: _generate,
+                        child: const Text('もう一度試す'),
+                      ),
+                    ],
+                  ),
+                )
+              else ...[
+                const Text(
+                  'コンセプト',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _conceptController,
+                  maxLines: 3,
+                  minLines: 1,
+                  maxLength: 120,
+                  decoration: const InputDecoration(
+                    hintText: '誰に・何を届ける企画か、1文で',
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 8),
+                for (var i = 0; i < 3; i++) ...[
+                  Text(
+                    'コアピラー ${i + 1}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _pillarControllers[i],
+                    maxLines: 2,
+                    minLines: 1,
+                    maxLength: 60,
+                    decoration: const InputDecoration(
+                      hintText: 'コンセプトを支える柱を短く',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (_draftSource != null) ...[
+                  Text(
+                    '下書き: ${_draftSource!.label}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                OutlinedButton.icon(
+                  onPressed: _generate,
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('AIに作り直してもらう'),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kButtonFill,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                  onPressed: _canSave ? _save : null,
+                  child: Text(_saving ? '保存中…' : '保存する'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

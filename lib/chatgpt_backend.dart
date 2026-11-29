@@ -305,6 +305,7 @@ class ChatGptBackend implements GuidedDigBackend {
         style: style,
         viewpoint: viewpoint,
         contrarian: contrarianDue,
+        conceptSet: idea.conceptSet,
       ),
       Prompts.parseQuestion,
       'question',
@@ -329,6 +330,7 @@ class ChatGptBackend implements GuidedDigBackend {
         latestMemo: idea.memos.isEmpty ? null : idea.memos.last,
         style: style,
         reviewDraft: reviewDraft,
+        conceptSet: idea.conceptSet,
       ),
       (text) => Prompts.parseMemo(
         text,
@@ -355,6 +357,24 @@ class ChatGptBackend implements GuidedDigBackend {
         return list.length >= 3 ? list : null;
       },
       'name candidates',
+    );
+  }
+
+  @override
+  Future<ConceptSet> draftConcept({required Idea idea}) async {
+    if (idea.memos.isEmpty) {
+      const msg = '企画メモがまだありません。';
+      lastError = msg;
+      throw ChatGptException(msg);
+    }
+    return _generateParsed(
+      Prompts.conceptDraft(
+        title: idea.title,
+        note: idea.note,
+        memo: idea.memos.last,
+      ),
+      (text) => Prompts.parseConcept(text),
+      'concept',
     );
   }
 }

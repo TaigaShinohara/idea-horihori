@@ -636,6 +636,7 @@ class OnDeviceBackend implements GuidedDigBackend {
         viewpoint: viewpoint,
         contrarian: contrarianDue,
         budget: budget,
+        conceptSet: idea.conceptSet,
       ),
       (text, _) => Prompts.parseQuestion(text),
       allowDownload: allowDownload,
@@ -662,6 +663,7 @@ class OnDeviceBackend implements GuidedDigBackend {
         budget: budget,
         reviewDraft: reviewDraft,
         structuredOutput: _usesNativeSchemas,
+        conceptSet: idea.conceptSet,
       ),
       (text, budget) => Prompts.parseMemo(
         text,
@@ -689,6 +691,21 @@ class OnDeviceBackend implements GuidedDigBackend {
         return names.length == 3 ? names : null;
       },
       schema: (_) => Prompts.nameCandidatesSchema,
+    );
+  }
+
+  @override
+  Future<ConceptSet> draftConcept({required Idea idea}) {
+    if (idea.memos.isEmpty) throw const OnDeviceException('企画メモがありません。');
+    return _generateParsed(
+      (budget) => Prompts.conceptDraft(
+        title: idea.title,
+        note: idea.note,
+        memo: idea.memos.last,
+        budget: budget,
+      ),
+      (text, _) => Prompts.parseConcept(text),
+      schema: (_) => Prompts.conceptSchema,
     );
   }
 }

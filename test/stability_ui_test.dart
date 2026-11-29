@@ -715,6 +715,11 @@ void main() {
         find.byType(ListView),
         const Offset(0, -100),
       );
+      // v0.6.0: コンセプト欄ぶん内容が長くなり、dragUntilVisible の停止位置が
+      // 実際のビューポート（600px）下端の外になりタップが外れるため、
+      // タイルを実ビューポート内へもう少し送ってからタップする（検証内容は不変）。
+      await tester.drag(find.byType(ListView), const Offset(0, -200));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('メモ v1'));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('作りやすさ 3段階中2'), findsOneWidget);

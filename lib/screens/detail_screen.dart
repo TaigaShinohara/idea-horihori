@@ -10,6 +10,7 @@ import '../models.dart';
 import '../store.dart';
 import '../widgets/glass.dart';
 import '../widgets/memo_input_view.dart';
+import 'concept_screen.dart';
 import 'dev_brief_screen.dart';
 import 'dig_screen.dart';
 
@@ -48,6 +49,7 @@ class _DetailScreenState extends State<DetailScreen> {
   bool _namesOpen = false;
   bool _openingDig = false;
   bool _openingBrief = false;
+  bool _openingConcept = false;
   bool _sendingToDrive = false;
 
   late final GoogleWorkspaceService _google =
@@ -124,12 +126,39 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
+  /// v0.6.0: コンセプト＋コアピラーの定義・編集画面を開く。
+  Future<void> _openConcept() async {
+    if (_openingConcept ||
+        _archiving ||
+        _editing ||
+        _namesOpen ||
+        _openingDig ||
+        _openingBrief ||
+        _sendingToDrive ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    _openingConcept = true;
+    try {
+      await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ConceptScreen(store: store, idea: idea),
+        ),
+      );
+      if (mounted) setState(() {});
+    } finally {
+      _openingConcept = false;
+    }
+  }
+
   Future<void> _openDig() async {
     if (_openingDig ||
         _archiving ||
         _editing ||
         _namesOpen ||
         _openingBrief ||
+        _openingConcept ||
         _sendingToDrive ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
@@ -483,6 +512,29 @@ class _DetailScreenState extends State<DetailScreen> {
                       icon: const Icon(Icons.cloud_upload_outlined, size: 18),
                       label: Text(_sendingToDrive ? '送信中…' : 'Googleドキュメントで開く'),
                     ),
+                  const SizedBox(height: 16),
+                  // v0.6.0: コンセプト＋コアピラー。決めると以降の深掘りがぶれない。
+                  if (idea.conceptSet != null)
+                    _ConceptView(
+                      conceptSet: idea.conceptSet!,
+                      onEdit: _openConcept,
+                    )
+                  else ...[
+                    OutlinedButton.icon(
+                      onPressed: _openConcept,
+                      icon: const Icon(Icons.lightbulb_outline, size: 18),
+                      label: const Text('コンセプトを決める'),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'コンセプトと柱を3つ決めると、これからの深掘りの質問とまとめがぶれにくくなります。',
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                   if (extraSessions.isNotEmpty) ...[
                     const SizedBox(height: 20),
                     const Text(
@@ -543,6 +595,68 @@ class _CelebratedFadeIn extends StatelessWidget {
       curve: Curves.easeOut,
       builder: (context, value, child) => Opacity(opacity: value, child: child),
       child: child,
+    );
+  }
+}
+
+/// v0.6.0: 定義済みコンセプト＋コアピラーの表示。タップで編集画面へ。
+class _ConceptView extends StatelessWidget {
+  final ConceptSet conceptSet;
+  final VoidCallback onEdit;
+  const _ConceptView({required this.conceptSet, required this.onEdit});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return GlassCard(
+      onTap: onEdit,
+      child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.lightbulb_outline, size: 17),
+                const SizedBox(width: 6),
+                const Text(
+                  'コンセプト',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
+                const Spacer(),
+                Icon(Icons.edit_outlined, size: 16, color: muted),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              conceptSet.concept,
+              style: const TextStyle(fontSize: 15, height: 1.6),
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < conceptSet.pillars.length; i++) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${i + 1}.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: accentTextColor(context),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      conceptSet.pillars[i],
+                      style: const TextStyle(fontSize: 13, height: 1.5),
+                    ),
+                  ),
+                ],
+              ),
+              if (i < conceptSet.pillars.length - 1)
+                const SizedBox(height: 4),
+            ],
+          ],
+        ),
     );
   }
 }

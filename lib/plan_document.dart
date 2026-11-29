@@ -20,6 +20,19 @@ String buildPlanDocument(Idea idea, {PlanMemo? memo}) {
   }
   buf.writeln();
 
+  // v0.6.0: コンセプト＋コアピラーがあれば冒頭に置く（企画の芯）。
+  final conceptSet = idea.conceptSet;
+  if (conceptSet != null) {
+    buf.writeln('## コンセプト');
+    buf.writeln(conceptSet.concept);
+    buf.writeln();
+    buf.writeln('## コアピラー');
+    for (var i = 0; i < conceptSet.pillars.length; i++) {
+      buf.writeln('${i + 1}. ${conceptSet.pillars[i]}');
+    }
+    buf.writeln();
+  }
+
   if (memo == null) {
     buf.writeln('（まだ企画メモがない）');
     return buf.toString();
