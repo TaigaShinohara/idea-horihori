@@ -401,6 +401,51 @@ class DigSession {
       );
 }
 
+/// アイデアのコンセプトと、それに紐づくコアピラー3つ（v0.6.0）。
+/// ホリホリで企画メモができたあとに定義し、以降の深掘りでは
+/// プロンプトと画面の両方で参照して、まとめがぶれないようにする。
+/// 旧データには無いので nullable（未定義なら従来どおり動く）。
+class ConceptSet {
+  final String concept;
+  final List<String> pillars; // 常に3つ（検証は parseConcept / 保存時）
+  final DateTime updatedAt;
+  final AnswerSource? source;
+  const ConceptSet({
+    required this.concept,
+    required this.pillars,
+    required this.updatedAt,
+    this.source,
+  });
+
+  ConceptSet copyWith({
+    String? concept,
+    List<String>? pillars,
+    DateTime? updatedAt,
+    AnswerSource? source,
+  }) => ConceptSet(
+    concept: concept ?? this.concept,
+    pillars: pillars ?? this.pillars,
+    updatedAt: updatedAt ?? this.updatedAt,
+    source: source ?? this.source,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'concept': concept,
+    'pillars': pillars,
+    'updatedAt': updatedAt.toIso8601String(),
+    if (source != null) 'source': source!.name,
+  };
+  factory ConceptSet.fromJson(Map<String, dynamic> j) => ConceptSet(
+    concept: j['concept'] as String? ?? '',
+    pillars: (j['pillars'] as List? ?? [])
+        .map((e) => e.toString())
+        .toList(),
+    updatedAt:
+        DateTime.tryParse(j['updatedAt'] as String? ?? '') ?? DateTime.now(),
+    source: AnswerSource.fromJson(j['source']),
+  );
+}
+
 /// アイデア1件。
 class Idea {
   final String id;
@@ -410,6 +455,9 @@ class Idea {
   final List<DigSession> sessions;
   final List<PlanMemo> memos;
   bool archived;
+
+  /// v0.6.0: コンセプト＋コアピラー。未定義は null。
+  ConceptSet? conceptSet;
   Idea({
     required this.id,
     required this.title,
@@ -418,6 +466,7 @@ class Idea {
     List<DigSession>? sessions,
     List<PlanMemo>? memos,
     this.archived = false,
+    this.conceptSet,
   })  : sessions = sessions ?? [],
         memos = memos ?? [];
 
@@ -443,6 +492,7 @@ class Idea {
         'sessions': sessions.map((e) => e.toJson()).toList(),
         'memos': memos.map((e) => e.toJson()).toList(),
         'archived': archived,
+        if (conceptSet != null) 'conceptSet': conceptSet!.toJson(),
       };
   factory Idea.fromJson(Map<String, dynamic> j) => Idea(
         id: j['id'] as String,
@@ -456,6 +506,9 @@ class Idea {
             .map((e) => PlanMemo.fromJson(e as Map<String, dynamic>))
             .toList(),
         archived: j['archived'] as bool? ?? false,
+        conceptSet: j['conceptSet'] is Map<String, dynamic>
+            ? ConceptSet.fromJson(j['conceptSet'] as Map<String, dynamic>)
+            : null,
       );
 }
 

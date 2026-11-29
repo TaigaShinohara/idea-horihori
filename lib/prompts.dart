@@ -46,6 +46,19 @@ class Prompts {
     },
     'required': ['candidates'],
   };
+  static const conceptSchema = {
+    'type': 'object',
+    'properties': {
+      'concept': {'type': 'string', 'description': 'コンセプト（1文）'},
+      'pillars': {
+        'type': 'array',
+        'items': {'type': 'string'},
+        'minItems': 3,
+        'maxItems': 3,
+      },
+    },
+    'required': ['concept', 'pillars'],
+  };
   static final _unsafeControlChars = RegExp(
     r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u0080-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]',
   );
@@ -125,6 +138,19 @@ class Prompts {
     ('次の一歩', memo.nextStep),
   ].map((field) => '${field.$1}: ${_clip(field.$2, budget ~/ 24)}').join('\n');
 
+  /// v0.6.0: 定義済みコンセプト＋コアピラーをプロンプトへ差し込む断片。
+  /// 未定義なら空。質問・まとめの両方で「ぶれない物差し」として使う。
+  static String _conceptBlock(ConceptSet? conceptSet, int budget) {
+    if (conceptSet == null) return '';
+    final pillars = [
+      for (var i = 0; i < conceptSet.pillars.length; i++)
+        '${i + 1}. ${_clip(conceptSet.pillars[i], budget ~/ 20)}',
+    ].join('\n');
+    return '\nこのアイデアのコンセプト: ${_clip(conceptSet.concept, budget ~/ 10)}\n'
+        'コアピラー（コンセプトを支える3つの柱）:\n$pillars\n'
+        '※このコンセプトとピラーに沿い、ぶれないようにすること。矛盾する方向へ広げない。\n';
+  }
+
   /// 次の質問を1つだけJSONで返させるプロンプト。
   /// [style] で掘り方（友達／上司）、[viewpoint] で視点掘り、
   /// [contrarian] が true のときは逆張り質問にする（v0.2 項目1〜3）。
@@ -137,10 +163,12 @@ class Prompts {
     DigViewpoint viewpoint = DigViewpoint.none,
     bool contrarian = false,
     int budget = standardBudget,
+    ConceptSet? conceptSet,
   }) {
     final memoPart = latestMemo == null
         ? ''
         : '\n前回までの企画メモ:\n${_memoText(latestMemo, budget)}\n';
+    final conceptPart = _conceptBlock(conceptSet, budget);
     final viewpointLine = viewpoint.promptLine == null
         ? ''
         : '\n${viewpoint.promptLine}こと。';
@@ -149,7 +177,7 @@ class Prompts {
         : '';
     return '''
 あなたはアプリのアイデアを深掘りするインタビュアーです。あなたの役割: ${style.personaPrompt}
-アイデア: 「${_clip(title, 120)}」${note.isEmpty ? '' : '\nメモ: ${_clip(note, budget ~/ 10)}'}$memoPart
+アイデア: 「${_clip(title, 120)}」${note.isEmpty ? '' : '\nメモ: ${_clip(note, budget ~/ 10)}'}$memoPart$conceptPart
 これまでのやりとり:
 ${_historyText(history, budget)}
 
@@ -302,6 +330,7 @@ $descriptions
     int budget = standardBudget,
     bool reviewDraft = false,
     bool structuredOutput = false,
+    ConceptSet? conceptSet,
   }) {
     final titleText = _clip(title, 120);
     final noteText = note.trim();
@@ -338,18 +367,19 @@ $descriptions
     final previousPart = latestMemo == null || previousTextBudget < 40
         ? ''
         : '$previousHeading${_clip(_memoText(latestMemo, budget ~/ 2), previousTextBudget)}';
+    final conceptPart = _conceptBlock(conceptSet, budget);
     if (reviewDraft) {
       const plainFormat =
           '\n出力はJSONのみ（コードフェンス禁止）:\n'
           '{"what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","openQuestions":"未確認のこと","nextStep":"次に試すこと"}';
       return '''
-アプリのアイデア「$titleText」の確認用下書きを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart
+アプリのアイデア「$titleText」の確認用下書きを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
 各項目は元メモの制約と今回の回答をふまえ、1〜2文の簡潔な日本語でまとめてください。
 根拠のない内容は加えず、まだ決まっていない項目は空文字 "" にしてください。${structuredOutput ? '' : plainFormat}
 ''';
     }
     return '''
-アプリのアイデア「$titleText」の企画メモを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart
+アプリのアイデア「$titleText」の企画メモを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
 各項目は1〜2文の日本語で、元メモの制約と今回の回答を守り、根拠のない内容は加えず未確認と書いてください。
 あわせて体力測定として、作りやすさ ease とワクワク度 spark をそれぞれ1〜3の整数で付けてください。
 出力はJSONのみ（コードフェンス禁止）:
@@ -373,6 +403,54 @@ ${_memoText(memo, budget)}
 出力はJSONのみ（コードフェンス禁止）:
 {"candidates":["候補1","候補2","候補3"]}
 ''';
+  }
+
+  /// コンセプト＋コアピラー3つの下書きを作らせるプロンプト（v0.6.0）。
+  /// 企画メモが土台。コンセプトは「誰の・どんな体験を・どう変えるか」が
+  /// 1文で伝わる形、ピラーはその実現を支える柱を短い句で3つ。
+  static String conceptDraft({
+    required String title,
+    String note = '',
+    required PlanMemo memo,
+    int budget = standardBudget,
+  }) {
+    return '''
+アプリのアイデア「${_clip(title, 120)}」の企画メモ:
+${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budget ~/ 10)}'}
+
+この企画の「コンセプト」と、それを支える「コアピラー」をちょうど3つ定義してください。条件:
+- コンセプトは1文（60字以内）。誰に・何を届ける企画かが一目で分かること
+- コアピラーはそれぞれ短い句（20字以内）で、互いに重ならず、コンセプトの実現に欠かせない柱にすること
+- 企画メモに書かれていないことは足さないこと
+出力はJSONのみ（コードフェンス禁止）:
+{"concept":"コンセプト1文","pillars":["柱1","柱2","柱3"]}
+''';
+  }
+
+  /// コンセプト下書きの応答JSONを解釈する。条件を満たさなければ null。
+  static ConceptSet? parseConcept(String text, {DateTime? now}) {
+    final j = extractJson(text);
+    if (j == null) return null;
+    final rawConcept = j['concept'];
+    final rawPillars = j['pillars'];
+    if (rawConcept is! String || rawPillars is! List) return null;
+    final concept = rawConcept.trim();
+    if (!_safeText(concept) || concept.length > 120) return null;
+    final pillars = rawPillars
+        .whereType<String>()
+        .map((e) => e.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (pillars.length != 3) return null;
+    for (final pillar in pillars) {
+      if (!_safeText(pillar) || pillar.length > 60) return null;
+    }
+    if (pillars.toSet().length != 3) return null;
+    return ConceptSet(
+      concept: concept,
+      pillars: pillars,
+      updatedAt: now ?? DateTime.now(),
+    );
   }
 
   /// 名前候補の応答JSONを解釈する。取れた分だけ返す（最大3件）。
