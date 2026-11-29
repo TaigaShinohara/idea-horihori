@@ -1163,11 +1163,13 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
 
   String _loadingLabel() => switch (_phase) {
     AiPhase.onDevice => '端末AIで名前の候補を考えています…',
+    AiPhase.chatGpt => 'ChatGPTで名前の候補を考えています…',
     AiPhase.cloud => 'Geminiで名前の候補を考えています…',
     null => '名前の候補を考えています…',
   };
 
   String? _fallbackNotice(AnswerSource? source) {
+    if (_backend.lastChatGptError case final failure?) return failure.message;
     if (_backend.lastRemoteError case final failure?) {
       return failure.message;
     }

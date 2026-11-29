@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ai_backend.dart';
 import 'app_config.dart';
+import 'chatgpt_connection.dart';
+import 'chatgpt_responses.dart';
 import 'dig_mode.dart';
 import 'models.dart';
 import 'on_device_backend.dart';
@@ -56,6 +58,10 @@ class IdeaStore extends ChangeNotifier {
   IdeaStore({SecretStore? secrets, DateTime Function()? now})
     : _secrets = secrets ?? PlatformSecretStore(),
       _now = now ?? DateTime.now;
+
+  late final ChatGptConnection? chatGpt = AppConfig.chatGptPrivacyUrl == null
+      ? null
+      : ChatGptConnection(readSecret: _secrets.read, writeSecret: _secrets.write);
 
   List<Idea> ideas = [];
   String _apiKey = '';
@@ -165,6 +171,7 @@ class IdeaStore extends ChangeNotifier {
     digStyle = DigStyleX.fromStorage(style is String ? style : null);
     await _loadIdeas(prefs);
     await _removeLegacyChatGptCredentials(prefs);
+    await chatGpt?.restore();
   }
 
   // 旧版と同じ保護ストレージで、このアプリが保存したキーだけを対象にする。
@@ -666,12 +673,22 @@ class IdeaStore extends ChangeNotifier {
     null,
     onDevice: onDeviceBackend(),
     remoteFactory: _remote,
+    chatGptFactory: () {
+      final connection = chatGpt;
+      if (connection == null || !connection.canUsePlan || !connection.consent) {
+        return null;
+      }
+      return ChatGptBackend(
+        ChatGptResponses(connection, isForeground: _isForegroundLifecycle),
+      );
+    },
   );
 
   @override
   void dispose() {
     _invalidateCloud();
     _cloudChanges.dispose();
+    chatGpt?.dispose();
     super.dispose();
   }
 }

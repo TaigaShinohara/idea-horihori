@@ -1,6 +1,25 @@
 /// アプリ全体の定数。アプリ名・IDを変えるときはここだけ直す。
 class AppConfig {
-  static const String appName = 'アイデアホリホリ'; // 2026-11-20 本人が確定（旧称ホリホリ）。IDは引き継ぎのため horihori のまま
+  static const String appName =
+      'アイデアホリホリ'; // 2026-11-20 本人が確定（旧称ホリホリ）。IDは引き継ぎのため horihori のまま
+  static const bool _chatGptOssEnabled = bool.fromEnvironment(
+    'HORIHORI_CHATGPT_OSS',
+  );
+  static const String _chatGptPrivacyUrl = String.fromEnvironment(
+    'HORIHORI_CHATGPT_PRIVACY_URL',
+  );
+  static Uri? get chatGptPrivacyUrl {
+    if (!_chatGptOssEnabled) return null;
+    final url = Uri.tryParse(_chatGptPrivacyUrl);
+    if (url == null ||
+        url.scheme != 'https' ||
+        url.host.isEmpty ||
+        url.userInfo.isNotEmpty) {
+      return null;
+    }
+    return url;
+  }
+
   static const String appId = 'com.taigashinohara.horihori';
 
   /// Gemini の既定モデル。設定で差し替え可能な定数として一元管理。
