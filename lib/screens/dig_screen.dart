@@ -120,10 +120,6 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  // v0.4.0 統合メモ: 旧 _syncMode（スナックバーでの切替通知）は main 側の
-  // UX 全面改修で廃止され、モード表示は _ModeBadge（AnswerSource.label、
-  // ChatGPT 時は「ChatGPT」）＋ _FallbackBanner（fallbackReason）に統一された。
-  // そのため ChatGPT への切替も同じ経路で表示される。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _backgrounded =
@@ -199,8 +195,6 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     final fromBackend = _backend.fallbackReason(
       hasRemoteKey: widget.store.hasRemoteKey,
       remoteConsent: widget.store.remoteConsent,
-      hasChatGpt: widget.store.chatGptSignedIn,
-      chatGptConsent: widget.store.chatGptConsent,
     );
     if (fromBackend != null) return fromBackend;
     final cachedStatus = widget.store.cachedOnDeviceStatus?.status;
@@ -208,10 +202,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       isLocalSource: true,
       hasRemoteKey: widget.store.hasRemoteKey,
       remoteConsent: widget.store.remoteConsent,
-      hasChatGpt: widget.store.chatGptSignedIn,
-      chatGptConsent: widget.store.chatGptConsent,
       lastRemoteFailed: _backend.lastRemoteError != null,
-      lastChatGptFailed: _backend.lastChatGptFailed,
       onDeviceNeedsDownload: cachedStatus == OnDeviceStatus.needsDownload,
       manualTemplate: _backend.lastManualTemplate,
     );
@@ -220,10 +211,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   bool _canRetryWithAi() {
     if (_busy || _question?.source != AnswerSource.local) return false;
     if (_returnedFromSettings) return true;
-    if (_backend.lastRemoteError != null || _backend.lastChatGptFailed) {
-      return true;
-    }
-    if (widget.store.chatGptSignedIn && widget.store.chatGptConsent) {
+    if (_backend.lastRemoteError != null) {
       return true;
     }
     if (widget.store.hasRemoteKey && widget.store.remoteConsent) return true;
@@ -351,14 +339,11 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
         final reason = _backend.fallbackReason(
           hasRemoteKey: widget.store.hasRemoteKey,
           remoteConsent: widget.store.remoteConsent,
-          hasChatGpt: widget.store.chatGptSignedIn,
-          chatGptConsent: widget.store.chatGptConsent,
         );
         setState(() {
           _question = previousQuestion;
           _retryNotice =
               _backend.lastRemoteError?.message ??
-              _backend.lastChatGptError ??
               reason?.message ??
               'AIでの聞き直しができませんでした。このまま定型で続けられます。';
         });
@@ -543,8 +528,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       if (!mounted || !_current(request)) return;
       _unsavedDraft = null;
       _reviewEdit = draft.memo;
-      final failureMessage =
-          _backend.lastRemoteError?.message ?? _backend.lastChatGptError;
+      final failureMessage = _backend.lastRemoteError?.message;
       if (failureMessage != null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(failureMessage)));
@@ -794,14 +778,12 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     if (_summarizing) {
       return switch (_phase) {
         AiPhase.onDevice => '端末AIで企画メモにまとめています…',
-        AiPhase.chatGpt => 'ChatGPTで企画メモにまとめています…',
         AiPhase.cloud => 'Geminiで企画メモにまとめています…',
         null => '企画メモにまとめています…',
       };
     }
     return switch (_phase) {
       AiPhase.onDevice => '端末AIで考えています…',
-      AiPhase.chatGpt => 'ChatGPTで考えています…',
       AiPhase.cloud => 'Geminiで考えています…',
       null => 'つぎの質問を考えています…',
     };
@@ -860,8 +842,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     final fallbackReason = _currentFallbackReason();
     final showSettingsButton =
         (fallbackReason != null && fallbackReason.suggestsSettings) ||
-        _backend.lastRemoteError == GeminiFailure.invalidKey ||
-        (_backend.lastChatGptError?.contains('サインイン') ?? false);
+        _backend.lastRemoteError == GeminiFailure.invalidKey;
     final showOneTimeGuide =
         showSettingsButton && (!widget.store.keyGuideShown || _guidePrompted);
     if (showOneTimeGuide && !_guidePrompted) {
@@ -1022,14 +1003,12 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                                 ),
                                 if (_retryNotice != null ||
                                     _backend.lastRemoteError != null ||
-                                    _backend.lastChatGptError != null ||
                                     fallbackReason != null) ...[
                                   const SizedBox(height: 10),
                                   _FallbackBanner(
                                     message:
                                         _retryNotice ??
                                         _backend.lastRemoteError?.message ??
-                                        _backend.lastChatGptError ??
                                         fallbackReason!.message,
                                     showSettings: showSettingsButton,
                                     onOpenSettings: _openSettings,

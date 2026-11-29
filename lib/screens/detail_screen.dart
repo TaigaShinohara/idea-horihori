@@ -1163,7 +1163,6 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
 
   String _loadingLabel() => switch (_phase) {
     AiPhase.onDevice => '端末AIで名前の候補を考えています…',
-    AiPhase.chatGpt => 'ChatGPTで名前の候補を考えています…',
     AiPhase.cloud => 'Geminiで名前の候補を考えています…',
     null => '名前の候補を考えています…',
   };
@@ -1173,9 +1172,6 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
       return failure.message;
     }
     if (source != AnswerSource.local) return null;
-    if (_backend.lastChatGptFailed || _backend.lastChatGptError != null) {
-      return 'ChatGPTに接続できなかったため、定型で候補を作成しました。';
-    }
     if (_backend.lastOnDeviceFailed || _backend.lastOnDeviceError != null) {
       return '端末AIで生成できなかったため、定型で候補を作成しました。';
     }

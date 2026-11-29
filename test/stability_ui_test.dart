@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:horihori/ai_backend.dart';
-import 'package:horihori/chatgpt_auth_service.dart';
 import 'package:horihori/dig_mode.dart';
 import 'package:horihori/first_dig.dart';
 import 'package:horihori/models.dart';
@@ -20,9 +19,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _MemorySecretStore implements SecretStore {
   final Map<String, String> _data = {};
+  bool failLegacyDelete = false;
 
   @override
-  Future<void> delete(String key) async => _data.remove(key);
+  Future<void> delete(String key) async {
+    if (failLegacyDelete && key == 'chatgpt_refresh_token') {
+      throw StateError('storage unavailable');
+    }
+    _data.remove(key);
+  }
 
   @override
   Future<String?> read(String key) async => _data[key];
@@ -49,7 +54,8 @@ class _TestIdeaStore extends IdeaStore {
     this.failSaveDigStyle = false,
     this.saveModelCompleter,
     this.customBackend,
-  }) : super(secrets: _MemorySecretStore());
+    SecretStore? secrets,
+  }) : super(secrets: secrets ?? _MemorySecretStore());
 
   final OnDeviceTextClient? client;
   bool failSaveDigStyle;
@@ -137,7 +143,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('AIの優先順：端末AI → ChatGPT → Gemini API → 定型'),
+        find.text('AIの優先順：端末AI → Gemini API → 定型'),
         findsOneWidget,
       );
       expect(
@@ -145,11 +151,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.widgetWithText(FilledButton, '質問を試す'), findsOneWidget);
-      expect(find.text('端末AIが使えないときにChatGPTを使う'), findsOneWidget);
-      expect(find.textContaining('OpenAIへ送信します'), findsOneWidget);
-      // v0.4.0 で ChatGPT カードが増え「詳細・動作確認」が ListView の
-      // 構築範囲外に出たため、ListView を明示してスクロールで出現させる
-      // （Scrollable が複数あるため scrollUntilVisible の既定探索は使えない）。
       await tester.dragUntilVisible(
         find.text('詳細・動作確認'),
         find.byType(ListView),
@@ -259,60 +260,29 @@ void main() {
       expect(find.byTooltip('APIキーを表示'), findsOneWidget);
     });
 
-    testWidgets('shows current AI summary and allows cancel/manual code during browser sign-in', (
+    testWidgets('reports failed legacy cleanup and lets users retry without signing in', (
       tester,
     ) async {
-      final store = _TestIdeaStore();
+      final secrets = _MemorySecretStore()..failLegacyDelete = true;
+      await secrets.write('chatgpt_refresh_token', 'old-fixture');
+      final store = _TestIdeaStore(secrets: secrets);
       await store.load();
       store.updateOnDeviceStatusCache(
         const OnDeviceCheck(OnDeviceStatus.unavailable),
       );
-      final auth = _FakeChatGptAuthService();
 
-      await tester.pumpWidget(
-        _wrapApp(
-          SettingsScreen(store: store, chatGptAuthService: auth),
-        ),
-      );
+      await tester.pumpWidget(_wrapApp(SettingsScreen(store: store)));
       await tester.pumpAndSettle();
 
       expect(find.text('現在：定型モード（設定なしでも使えます）'), findsOneWidget);
-
-      await tester.tap(find.text('ChatGPTでサインイン'));
-      await tester.pump();
-
-      expect(find.text('ブラウザでサインイン中…'), findsOneWidget);
-      expect(find.text('キャンセル'), findsOneWidget);
-      final popScope = tester.widget<PopScope>(find.byType(PopScope));
-      expect(popScope.canPop, isTrue);
-
-      await tester.dragUntilVisible(
-        find.text('ブラウザから戻れない時は'),
-        find.byType(ListView),
-        const Offset(0, -100),
-      );
-      await tester.ensureVisible(find.text('ブラウザから戻れない時は'));
-      await tester.pump();
-      await tester.tap(find.text('ブラウザから戻れない時は'));
-      await tester.pump(const Duration(milliseconds: 300));
-      final codeField = tester.widget<TextField>(
-        find.byWidgetPredicate(
-          (w) => w is TextField && w.decoration?.labelText == '認可コード',
-        ),
-      );
-      expect(codeField.enabled, isTrue);
-
-      await tester.dragUntilVisible(
-        find.text('キャンセル'),
-        find.byType(ListView),
-        const Offset(0, 100),
-      );
-      await tester.ensureVisible(find.text('キャンセル'));
-      await tester.pump();
-      await tester.tap(find.text('キャンセル'));
+      expect(find.text('ChatGPTでサインイン'), findsNothing);
+      expect(find.textContaining('削除を確認できませんでした'), findsOneWidget);
+      secrets.failLegacyDelete = false;
+      await tester.tap(find.text('認証情報の削除を再試行'));
       await tester.pumpAndSettle();
-      expect(auth.cancelCalls, 1);
-      expect(find.text('サインインをキャンセルしました。'), findsOneWidget);
+      expect(await secrets.read('chatgpt_refresh_token'), isNull);
+      expect(find.text('認証情報の削除を再試行'), findsNothing);
+      expect(find.textContaining('認証情報は残っていません'), findsOneWidget);
     });
   });
 
@@ -435,9 +405,9 @@ void main() {
       );
       await tester.pump();
 
-      backend.onPhase?.call(AiPhase.chatGpt);
+      backend.onPhase?.call(AiPhase.onDevice);
       await tester.pump();
-      expect(find.text('ChatGPTで考えています…'), findsOneWidget);
+      expect(find.text('端末AIで考えています…'), findsOneWidget);
 
       backend.onPhase?.call(AiPhase.cloud);
       await tester.pump();
@@ -466,10 +436,10 @@ void main() {
       }
     });
 
-    testWidgets('DigScreen shows ChatGPT auth error with settings button and checkpoint answer preview', (
+    testWidgets('DigScreen shows a Gemini key error with settings button and checkpoint answer preview', (
       tester,
     ) async {
-      final backend = _ChatGptErrorTestBackend();
+      final backend = _GeminiKeyErrorTestBackend();
       final store = _TestIdeaStore(customBackend: backend);
       await store.load();
       final idea = await store.addIdea('散歩メモ', '');
@@ -480,7 +450,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('ChatGPTの認証が切れています。設定画面からサインインし直してください。'),
+        find.text(GeminiFailure.invalidKey.message),
         findsOneWidget,
       );
       expect(find.text('設定を開く'), findsOneWidget);
@@ -734,9 +704,9 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      backend.onPhase?.call(AiPhase.chatGpt);
+      backend.onPhase?.call(AiPhase.cloud);
       await tester.pump();
-      expect(find.text('ChatGPTで名前の候補を考えています…'), findsOneWidget);
+      expect(find.text('Geminiで名前の候補を考えています…'), findsOneWidget);
 
       namesCompleter.completeError(const AiCancelled());
       await tester.pumpAndSettle();
@@ -844,30 +814,8 @@ class _NameSheetTestBackend extends ResilientBackend {
   }
 }
 
-class _FakeChatGptAuthService extends ChatGptAuthService {
-  Completer<void>? _pendingSignIn;
-  int cancelCalls = 0;
-
-  @override
-  Future<void> signIn() async {
-    _pendingSignIn = Completer<void>();
-    await _pendingSignIn!.future;
-  }
-
-  @override
-  Future<void> cancelSignIn({bool preserveVerifier = false}) async {
-    cancelCalls++;
-    final pending = _pendingSignIn;
-    if (pending != null && !pending.isCompleted) {
-      pending.completeError(
-        const ChatGptAuthException('ChatGPT のサインインがキャンセルされました。'),
-      );
-    }
-  }
-}
-
-class _ChatGptErrorTestBackend extends ResilientBackend {
-  _ChatGptErrorTestBackend() : super(null);
+class _GeminiKeyErrorTestBackend extends ResilientBackend {
+  _GeminiKeyErrorTestBackend() : super(null);
 
   @override
   Future<DigQuestion> nextQuestion({
@@ -881,8 +829,8 @@ class _ChatGptErrorTestBackend extends ResilientBackend {
     FirstDigContext? firstDig,
   }) async {
     lastSource = AnswerSource.local;
-    lastChatGptFailed = true;
-    lastChatGptError = 'ChatGPTの認証が切れています。設定画面からサインインし直してください。';
+    lastRemoteFailed = true;
+    lastRemoteError = GeminiFailure.invalidKey;
     return const DigQuestion(
       id: 'guided_1_scene',
       text: '最初にこのアプリを使うのはどんな場面？',

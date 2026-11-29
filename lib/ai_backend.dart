@@ -8,7 +8,6 @@ import 'package:http/http.dart' as http;
 import 'app_config.dart';
 import 'concept_draft.dart';
 import 'dig_mode.dart';
-import 'chatgpt_backend.dart';
 import 'on_device_backend.dart';
 import 'fallback.dart';
 import 'first_dig.dart';
@@ -18,14 +17,14 @@ import 'prompts.dart';
 import 'session_logic.dart';
 
 /// 応答がどこから来たか（K1: モード開示のために画面へ伝える）。
-/// 本体は models.dart（v0.4.0 で chatGpt を追加）。
+/// 本体は models.dart。
 export 'models.dart' show AnswerSource;
 
 class AiCancelled implements Exception {
   const AiCancelled();
 }
 
-enum AiPhase { onDevice, chatGpt, cloud }
+enum AiPhase { onDevice, cloud }
 
 enum GeminiFailure implements Exception {
   invalidKey('APIキーが拒否されました。Google AI Studioでキーとアクセス権を確認してください。'),
@@ -539,20 +538,16 @@ class ResilientBackend implements GuidedDigBackend {
   /// v0.3.0 PoC: オンデバイスAI。最優先で試し、失敗したら次へ倒す。
   final AiBackend? onDevice;
 
-  /// v0.4.0: ChatGPT（サインイン済みのときだけ非 null）。オンデバイスの次。
-  final AiBackend? chatGpt;
   final LocalBackend local = LocalBackend();
   ResilientBackend(
     this._fixedRemote, {
     this.onDevice,
-    this.chatGpt,
     this.remoteFactory,
   });
 
   void Function(AiPhase)? onPhase;
   Completer<void>? _active;
   GeminiBackend? _activeRemote;
-  ChatGptBackend? _activeChatGpt;
 
   /// 直近の呼び出し（質問・まとめ共通）の応答元。未呼び出しなら null。
   AnswerSource? lastSource;
@@ -568,12 +563,6 @@ class ResilientBackend implements GuidedDigBackend {
   /// 直近のオンデバイス失敗の理由（診断表示用、v0.3.1）。
   String? lastOnDeviceError;
 
-  /// 直近の呼び出しで ChatGPT が失敗し次へ倒れたか（v0.4.0）。
-  bool lastChatGptFailed = false;
-
-  /// 直近の ChatGPT 失敗の理由（診断表示用、v0.4.0）。
-  String? lastChatGptError;
-
   /// 直近の呼び出しがユーザー手動の「定型で続ける」だったか（R-04）。
   bool lastManualTemplate = false;
 
@@ -586,16 +575,11 @@ class ResilientBackend implements GuidedDigBackend {
   FallbackReason? fallbackReason({
     required bool hasRemoteKey,
     required bool remoteConsent,
-    bool hasChatGpt = false,
-    bool chatGptConsent = false,
   }) => fallbackReasonFor(
     isLocalSource: lastSource == AnswerSource.local,
     hasRemoteKey: hasRemoteKey,
     remoteConsent: remoteConsent,
-    hasChatGpt: hasChatGpt,
-    chatGptConsent: chatGptConsent,
     lastRemoteFailed: lastRemoteFailed,
-    lastChatGptFailed: lastChatGptFailed,
     onDeviceNeedsDownload: lastOnDeviceStatus == OnDeviceStatus.needsDownload,
     manualTemplate: lastManualTemplate,
   );
@@ -605,8 +589,6 @@ class ResilientBackend implements GuidedDigBackend {
     if (active == null || active.isCompleted) return;
     active.complete();
     _activeRemote?.cancelPending();
-    _activeChatGpt?.cancelPending();
-    _activeChatGpt = null;
     final candidate = onDevice;
     if (candidate is OnDeviceBackend) {
       candidate.cancelPending();
@@ -617,29 +599,25 @@ class ResilientBackend implements GuidedDigBackend {
     cancelPending();
     final fixed = _fixedRemote;
     if (fixed is GeminiBackend) fixed.dispose();
-    final cg = chatGpt;
-    if (cg is ChatGptBackend) cg.dispose();
   }
 
   /// 現在のモード表示（DigScreen のバッジ用）。
   DigModeKind get currentModeKind {
     final s = lastSource;
     if (s == AnswerSource.onDevice) return DigModeKind.onDevice;
-    if (s == AnswerSource.chatGpt) return DigModeKind.chatGpt;
     if (s == AnswerSource.remote) return DigModeKind.ai;
     if (s == AnswerSource.local &&
-        (lastOnDeviceFailed || lastChatGptFailed || lastRemoteFailed)) {
+        (lastOnDeviceFailed || lastRemoteFailed)) {
       return DigModeKind.templateFailed;
     }
     if (s == AnswerSource.local) return DigModeKind.templateNoKey;
     // 未呼び出し: 最優先の候補を表示する。
     if (onDevice != null) return DigModeKind.onDevice;
-    if (chatGpt != null) return DigModeKind.chatGpt;
     if (remote != null) return DigModeKind.ai;
     return DigModeKind.templateNoKey;
   }
 
-  /// 候補を優先順（オンデバイス→ChatGPT→Gemini→ローカル）で試す共通処理。
+  /// 候補を優先順（オンデバイス→Gemini→ローカル）で試す共通処理。
   Future<(T, AnswerSource)> _run<T>(
     Future<T> Function(AiBackend backend) op,
     Future<T> Function() localOp, {
@@ -672,8 +650,6 @@ class ResilientBackend implements GuidedDigBackend {
 
     var onDeviceFailed = false;
     String? onDeviceError;
-    var chatGptFailed = false;
-    String? chatGptError;
     var remoteFailed = false;
     GeminiFailure? remoteError;
 
@@ -681,9 +657,6 @@ class ResilientBackend implements GuidedDigBackend {
       checkCancelled();
       lastOnDeviceFailed = onDeviceFailed;
       lastOnDeviceError = onDeviceError;
-      // ChatGPT 失敗後に Gemini が成功した場合は ChatGPT 失敗フラグを残さない。
-      lastChatGptFailed = source == AnswerSource.local && chatGptFailed;
-      lastChatGptError = source == AnswerSource.local ? chatGptError : null;
       lastRemoteFailed = remoteFailed;
       lastRemoteError = remoteError;
       lastManualTemplate = templateOnly;
@@ -693,8 +666,6 @@ class ResilientBackend implements GuidedDigBackend {
 
     lastOnDeviceFailed = false;
     lastOnDeviceError = null;
-    lastChatGptFailed = false;
-    lastChatGptError = null;
     lastRemoteFailed = false;
     lastRemoteError = null;
     lastManualTemplate = templateOnly;
@@ -712,29 +683,6 @@ class ResilientBackend implements GuidedDigBackend {
         onDeviceError = od is OnDeviceBackend
             ? (od.lastError ?? e.toString())
             : e.toString();
-      }
-    }
-    // v0.4.0: 第2候補は ChatGPT（サインイン＋同意済みのときだけ非 null）。
-    final cg = chatGpt;
-    if (!templateOnly && cg != null) {
-      checkCancelled();
-      onPhase?.call(AiPhase.chatGpt);
-      try {
-        checkCancelled();
-        if (cg is ChatGptBackend) _activeChatGpt = cg;
-        final r = await op(cg);
-        return commit(r, AnswerSource.chatGpt);
-      } catch (e) {
-        checkCancelled();
-        final revoked = e is ChatGptException && e.revoked;
-        chatGptFailed = !revoked;
-        if (chatGptFailed) {
-          chatGptError = cg is ChatGptBackend
-              ? (cg.lastError ?? e.toString())
-              : e.toString();
-        }
-      } finally {
-        if (identical(_activeChatGpt, cg)) _activeChatGpt = null;
       }
     }
     checkCancelled();
@@ -763,7 +711,7 @@ class ResilientBackend implements GuidedDigBackend {
   }
 
   @override
-  bool get isRemote => remote != null || chatGpt != null;
+  bool get isRemote => remote != null;
 
   @override
   Future<DigQuestion> nextQuestion({

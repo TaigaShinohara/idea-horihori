@@ -1,15 +1,20 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:horihori/app_config.dart';
+import 'package:horihori/models.dart';
 import 'package:horihori/on_device_backend.dart';
 import 'package:horihori/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeSecretStore implements SecretStore {
   final Map<String, String> values = {};
+  String? ignoreDeletionFor;
+
 
   @override
   Future<void> delete(String key) async {
-    values.remove(key);
+    if (key != ignoreDeletionFor) values.remove(key);
   }
 
   @override
@@ -183,55 +188,97 @@ void main() {
     });
   });
 
-  group('ChatGPT 送信同意', () {
-    test('未サインインで同意をオンにすると失敗し、サインイン後のみ有効化できる', () async {
-      var signedIn = false;
-      final store = IdeaStore(
-        secrets: FakeSecretStore(),
-        chatGptChecker: () async => signedIn,
+  group('旧ChatGPT連携の終了', () {
+    const legacyConsent = 'chatgpt_remote_consent_v1';
+    const legacyKeys = [
+      'chatgpt_access_token',
+      'chatgpt_refresh_token',
+      'chatgpt_id_token',
+      'chatgpt_account_id',
+      'chatgpt_expires_at',
+    ];
+
+    test('全ての旧キーと同意を消去し、企画メモとGeminiの設定を保持する', () async {
+      final memo = PlanMemo(
+        what: '旧版の企画メモ',
+        who: '',
+        why: '',
+        how: '',
+        nextStep: '',
+        createdAt: DateTime(2026),
+        version: 1,
+        source: AnswerSource.chatGpt,
       );
+      final idea = Idea(
+        id: 'legacy-idea',
+        title: '散歩',
+        note: '保存済みの入力',
+        createdAt: DateTime(2026),
+        memos: [memo],
+      );
+      final snapshot = jsonEncode([idea.toJson()]);
+      SharedPreferences.setMockInitialValues({
+        legacyConsent: true,
+        AppConfig.prefsRemoteConsentKey: true,
+        AppConfig.prefsIdeasKey: snapshot,
+      });
+      final secrets = FakeSecretStore()
+        ..values.addAll({
+          for (final key in legacyKeys) key: 'old-fixture',
+          AppConfig.secureApiKeyKey: 'gemini-fixture',
+          'unrelated_key': 'unchanged',
+        });
+      final store = IdeaStore(secrets: secrets);
       await store.load();
-      expect(store.chatGptSignedIn, isFalse);
-      expect(store.chatGptConsent, isFalse);
-      expect(store.backend().chatGpt, isNull);
 
-      await expectLater(
-        store.saveChatGptConsent(true),
-        throwsA(
-          isA<StoreFailure>().having(
-            (e) => e.message,
-            'message',
-            '先にChatGPTでサインインしてください。',
-          ),
-        ),
-      );
-      expect(store.chatGptConsent, isFalse);
+      expect(store.loaded, isTrue);
+      expect(store.legacyChatGptCleanupFailed, isFalse);
+      expect(store.legacyChatGptNotice, contains('認証情報は残っていません'));
+      expect(secrets.values, {
+        AppConfig.secureApiKeyKey: 'gemini-fixture',
+        'unrelated_key': 'unchanged',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      expect(prefs.containsKey(legacyConsent), isFalse);
+      expect(prefs.getString(AppConfig.prefsIdeasKey), snapshot);
+      expect(store.ideas.single.memos.single.source, AnswerSource.chatGpt);
+      expect(store.ideas.single.memos.single.source?.label, 'ChatGPT');
+      expect(store.remoteConsent, isTrue);
+      expect(store.backend().isRemote, isTrue);
 
-      signedIn = true;
-      await store.refreshChatGptStatus();
-      expect(store.chatGptSignedIn, isTrue);
-      expect(store.chatGptConsent, isFalse);
-      expect(store.backend().chatGpt, isNull);
-
-      await store.saveChatGptConsent(true);
-      expect(store.chatGptConsent, isTrue);
-      expect(store.backend().chatGpt, isNotNull);
-
-      // 再読み込み後も同意が維持される
-      final reloaded = IdeaStore(
-        secrets: FakeSecretStore(),
-        chatGptChecker: () async => true,
-      );
+      final reloaded = IdeaStore(secrets: secrets);
       await reloaded.load();
-      expect(reloaded.chatGptConsent, isTrue);
-      expect(reloaded.backend().chatGpt, isNotNull);
+      expect(reloaded.legacyChatGptNotice, isNull);
+      expect(reloaded.ideas.single.memos.single.what, '旧版の企画メモ');
+    });
 
-      // サインアウト検知時は同意も false に落ちる
-      signedIn = false;
-      await store.refreshChatGptStatus();
-      expect(store.chatGptSignedIn, isFalse);
-      expect(store.chatGptConsent, isFalse);
-      expect(store.backend().chatGpt, isNull);
+    test('残ったキーを検知して再試行し、旧同意をGeminiに適用しない', () async {
+      const stuckKey = 'chatgpt_refresh_token';
+      SharedPreferences.setMockInitialValues({legacyConsent: true});
+      final secrets = FakeSecretStore()
+        ..ignoreDeletionFor = stuckKey
+        ..values.addAll({
+          for (final key in legacyKeys) key: 'old-fixture',
+          AppConfig.secureApiKeyKey: 'gemini-fixture',
+        });
+      final store = IdeaStore(secrets: secrets);
+      await store.load();
+
+      expect(store.loaded, isTrue);
+      expect(store.legacyChatGptCleanupFailed, isTrue);
+      expect(store.legacyChatGptNotice, contains('削除を確認できませんでした'));
+      expect(secrets.values.keys, unorderedEquals([stuckKey, AppConfig.secureApiKeyKey]));
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey(legacyConsent), isFalse);
+      expect(store.backend().isRemote, isFalse);
+
+      secrets.ignoreDeletionFor = null;
+      await store.retryLegacyChatGptCleanup();
+      expect(store.legacyChatGptCleanupFailed, isFalse);
+      expect(store.legacyChatGptNotice, contains('認証情報は残っていません'));
+      expect(secrets.values, {AppConfig.secureApiKeyKey: 'gemini-fixture'});
+      expect(store.backend().isRemote, isFalse);
     });
   });
 }

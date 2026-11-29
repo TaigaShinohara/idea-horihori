@@ -246,25 +246,44 @@ void main() {
     }, () => MockClient((_) async => _questionResponse()));
   });
 
-  test('ChatGPT開始済みHTTPは同意撤回で即時中止される', () async {
+  test('旧ChatGPTの資格情報と同意があっても生成経路から外部送信しない', () async {
+    SharedPreferences.setMockInitialValues({'chatgpt_remote_consent_v1': true});
+    const oldTokenKey = 'chatgpt_access_token';
     final secrets = FakeSecretStore()
-      ..values['chatgpt_access_token'] = 'fake-token'
-      ..values['chatgpt_expires_at'] = DateTime.now()
-          .add(const Duration(hours: 1))
-          .toIso8601String();
+      ..ignoreDeletionFor = oldTokenKey
+      ..values[oldTokenKey] = 'old-fixture'
+      ..values[AppConfig.secureApiKeyKey] = 'gemini-fixture';
     final store = IdeaStore(secrets: secrets);
     await store.load();
-    await store.saveChatGptConsent(true);
-    final client = _AbortClient();
+    store.updateOnDeviceStatusCache(
+      const OnDeviceCheck(OnDeviceStatus.unavailable),
+    );
+    final backend = store.backend();
+    addTearDown(backend.dispose);
+    var requests = 0;
+    final client = MockClient((_) async {
+      requests++;
+      return http.Response('', 503);
+    });
+    addTearDown(client.close);
+
     await http.runWithClient(() async {
-      final cg = store.backend().chatGpt!;
-      final pending = cg.nextQuestion(idea: _idea(), history: const []);
-      final outcome = expectLater(pending, throwsA(isA<Exception>()));
-      await client.started.future;
-      await store.saveChatGptConsent(false);
-      await client.aborted.future;
-      await outcome;
+      final idea = _idea();
+      final question = await backend.nextQuestion(idea: idea, history: const []);
+      expect(question.source, AnswerSource.local);
+      final memo = await backend.summarize(
+        idea: idea,
+        history: const [],
+        version: 1,
+      );
+      expect(memo.source, AnswerSource.local);
+      idea.memos.add(memo);
+      expect(await backend.nameCandidates(idea: idea), hasLength(3));
+      expect((await backend.draftConcept(idea: idea)).source, AnswerSource.local);
     }, () => client);
+
+    expect(requests, 0);
+    expect(store.legacyChatGptCleanupFailed, isTrue);
   });
 
   test('キャンセル後の遅延結果を保存せず、その後の定型生成は進む', () async {

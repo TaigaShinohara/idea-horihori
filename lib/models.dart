@@ -5,6 +5,7 @@ import 'dig_mode.dart';
 enum AnswerSource {
   onDevice('端末AI'),
   remote('クラウドAI'),
+  // 保存済みの質問・企画メモの生成元を読み戻すために保持する。
   chatGpt('ChatGPT'),
   local('定型');
 
