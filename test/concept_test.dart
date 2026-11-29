@@ -170,10 +170,7 @@ void main() {
   group('widget: 詳細画面のコンセプト表示', () {
     Future<IdeaStore> loadedStoreWith(Idea idea) async {
       SharedPreferences.setMockInitialValues({});
-      final store = IdeaStore(
-        secrets: FakeSecretStore(),
-        chatGptChecker: () async => false,
-      );
+      final store = IdeaStore(secrets: FakeSecretStore());
       await store.load();
       final added = await store.addIdea(idea.title, idea.note);
       added.memos.addAll(idea.memos);

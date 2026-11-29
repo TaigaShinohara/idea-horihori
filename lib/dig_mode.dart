@@ -30,9 +30,6 @@ enum DigModeKind {
   /// オンデバイスAI（Gemini Nano）が質問している（v0.3.0 PoC）。
   onDevice,
 
-  /// ChatGPT（本人のサブスクリプション）が質問している（v0.4.0）。
-  chatGpt,
-
   /// Gemini（AI）が質問している。
   ai,
 
@@ -121,7 +118,6 @@ extension DigModeKindX on DigModeKind {
   /// バッジに出す1行。
   String get label => switch (this) {
         DigModeKind.onDevice => 'オンデバイスで深掘り中',
-        DigModeKind.chatGpt => 'ChatGPTで深掘り中',
         DigModeKind.ai => 'AIで深掘り中',
         DigModeKind.templateNoKey => '定型モード（キー未設定）',
         DigModeKind.templateFailed => '定型モード（AIにつながらなかった）',
@@ -129,8 +125,7 @@ extension DigModeKindX on DigModeKind {
 
   bool get isAi =>
       this == DigModeKind.ai ||
-      this == DigModeKind.onDevice ||
-      this == DigModeKind.chatGpt;
+      this == DigModeKind.onDevice;
 }
 
 /// 定型モードにフォールバックした理由（R-04）。
@@ -174,18 +169,15 @@ FallbackReason? fallbackReasonFor({
   required bool lastRemoteFailed,
   bool onDeviceNeedsDownload = false,
   bool manualTemplate = false,
-  bool hasChatGpt = false,
-  bool chatGptConsent = false,
-  bool lastChatGptFailed = false,
 }) {
   if (!isLocalSource) return null;
   if (manualTemplate) return FallbackReason.manualTemplate;
-  if (lastRemoteFailed || lastChatGptFailed) return FallbackReason.remoteFailed;
-  if ((hasRemoteKey && !remoteConsent) || (hasChatGpt && !chatGptConsent)) {
+  if (lastRemoteFailed) return FallbackReason.remoteFailed;
+  if (hasRemoteKey && !remoteConsent) {
     return FallbackReason.remoteConsentOff;
   }
   if (onDeviceNeedsDownload) return FallbackReason.onDeviceNeedsDownload;
-  if (!hasRemoteKey && !hasChatGpt) return FallbackReason.noRemoteKey;
+  if (!hasRemoteKey) return FallbackReason.noRemoteKey;
   return FallbackReason.onDeviceUnavailable;
 }
 

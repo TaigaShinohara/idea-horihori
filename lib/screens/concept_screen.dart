@@ -100,7 +100,6 @@ class _ConceptScreenState extends State<ConceptScreen>
 
   String _loadingLabel() => switch (_phase) {
     AiPhase.onDevice => '端末AIでコンセプトを考えています…',
-    AiPhase.chatGpt => 'ChatGPTでコンセプトを考えています…',
     AiPhase.cloud => 'Geminiでコンセプトを考えています…',
     null => 'コンセプトを考えています…',
   };

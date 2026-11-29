@@ -8,11 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ai_backend.dart';
 import 'app_config.dart';
-import 'chatgpt_auth_service.dart';
-import 'chatgpt_backend.dart';
-import 'on_device_backend.dart';
 import 'dig_mode.dart';
 import 'models.dart';
+import 'on_device_backend.dart';
 
 /// 端末内のみの保存（SharedPreferences に JSON）。アカウント・同期なし。
 /// APIキーはここに保存するが、ログには決して出さない。
@@ -48,22 +46,6 @@ class StoreFailure implements Exception {
   final String message;
 }
 
-/// store の [SecretStore] を ChatGPT 認証の [TokenStore] として使うアダプタ。
-/// インターフェース形状が同一のため、そのまま委譲する。
-class _SecretStoreTokenStore implements TokenStore {
-  final SecretStore _secrets;
-  _SecretStoreTokenStore(this._secrets);
-
-  @override
-  Future<String?> read(String key) => _secrets.read(key);
-
-  @override
-  Future<void> write(String key, String value) => _secrets.write(key, value);
-
-  @override
-  Future<void> delete(String key) => _secrets.delete(key);
-}
-
 class IdeaStore extends ChangeNotifier {
   static const Duration onDeviceCacheTtl = Duration(minutes: 2);
   static const Duration onDeviceAvailableCacheTtl = Duration(minutes: 5);
@@ -71,27 +53,9 @@ class IdeaStore extends ChangeNotifier {
   final SecretStore _secrets;
   final DateTime Function() _now;
 
-  /// ChatGPT サインイン状態の確認方法の差し替え（テスト用）。
-  /// 既定では [_secrets] 経由で確認する（下記 [_checkChatGptSignedIn]）。
-  final Future<bool> Function()? _chatGptChecker;
-
-  IdeaStore({SecretStore? secrets, DateTime Function()? now, this._chatGptChecker})
+  IdeaStore({SecretStore? secrets, DateTime Function()? now})
     : _secrets = secrets ?? PlatformSecretStore(),
       _now = now ?? DateTime.now;
-
-  /// ChatGPT サインイン状態を確認する。
-  /// 既定の経路は APIキーと同じ [SecretStore] 経由にする: 本番では
-  /// flutter_secure_storage（ChatGPT トークンの保存先と同一）を見て、
-  /// テストでは注入された FakeSecretStore が即答する。プラットフォーム
-  /// チャネルを直接叩くと widget テストのフェイク非同期で応答が返らず
-  /// load() がハングするため、この経路に統一している。
-  Future<bool> _checkChatGptSignedIn() {
-    final checker = _chatGptChecker;
-    if (checker != null) return checker();
-    return ChatGptAuthService(
-      store: _SecretStoreTokenStore(_secrets),
-    ).isSignedIn;
-  }
 
   List<Idea> ideas = [];
   String _apiKey = '';
@@ -104,8 +68,20 @@ class IdeaStore extends ChangeNotifier {
   String? loadError;
   bool _remoteConsent = false;
   bool get remoteConsent => _remoteConsent;
-  bool _chatGptConsent = false;
-  bool get chatGptConsent => _chatGptConsent;
+  bool _legacyChatGptRemoved = false;
+  bool _legacyChatGptCleanupFailed = false;
+  bool _legacyChatGptConsentRemovalPending = false;
+  bool get legacyChatGptCleanupFailed => _legacyChatGptCleanupFailed;
+  String? get legacyChatGptNotice {
+    if (_legacyChatGptCleanupFailed) {
+      return '旧ChatGPT連携は終了しました。端末の認証情報の削除を確認できませんでした。';
+    }
+    if (_legacyChatGptRemoved) {
+      return '旧ChatGPT連携は終了しました。この端末に旧連携の認証情報は残っていません。';
+    }
+    return null;
+  }
+
   String? keyStorageError;
   String? ideasRecoveryNotice;
   bool _ideasWritable = true;
@@ -128,7 +104,6 @@ class IdeaStore extends ChangeNotifier {
   final _cloudChanges = ChangeNotifier();
   int _cloudRevision = 0;
   int _consentRevision = 0;
-  int _chatGptConsentRevision = 0;
   int _idSeq = 0;
   Future<void> _settingsQueue = Future.value();
   Future<void> _ideasQueue = Future.value();
@@ -138,38 +113,6 @@ class IdeaStore extends ChangeNotifier {
 
   /// 掘り方スタイル（v0.2 項目1）。既定は友達モード。再起動後も保持する。
   DigStyle digStyle = DigStyle.friend;
-
-  /// ChatGPT サインインサービスを組み立てる。
-  ChatGptAuthService chatGptAuthService() =>
-      ChatGptAuthService(store: _SecretStoreTokenStore(_secrets));
-
-  /// ChatGPT にサインイン済みか（v0.4.0）。実体はセキュア保存のトークンで、
-  /// ここは backend() 組み立て用のキャッシュ。load() と設定画面で更新する。
-  bool chatGptSignedIn = false;
-
-  /// ChatGPT サインイン状態を再確認してキャッシュを更新する。
-  Future<void> refreshChatGptStatus() async {
-    try {
-      chatGptSignedIn = await _checkChatGptSignedIn().timeout(
-        const Duration(seconds: 5),
-        onTimeout: () => false,
-      );
-    } catch (_) {
-      chatGptSignedIn = false;
-    }
-    if (!chatGptSignedIn) {
-      _chatGptConsentRevision++;
-      _chatGptConsent = false;
-      _invalidateCloud();
-      try {
-        final prefs = await _prefs();
-        await prefs.setBool(AppConfig.prefsChatGptConsentKey, false);
-      } catch (_) {
-        // 永続化のクリア失敗はメモリ上の遮断を妨げない。
-      }
-    }
-    notifyListeners();
-  }
 
   Future<SharedPreferences> _prefs() =>
       SharedPreferences.getInstance().timeout(const Duration(seconds: 6));
@@ -200,8 +143,6 @@ class IdeaStore extends ChangeNotifier {
   Future<void> _readPreferences(SharedPreferences prefs) async {
     keyStorageError = null;
     _revokeCloud();
-    _chatGptConsentRevision++;
-    _chatGptConsent = false;
     try {
       await _loadApiKey(prefs);
       _remoteConsent =
@@ -219,22 +160,68 @@ class IdeaStore extends ChangeNotifier {
         // 次回も読み込み時に旧モデルを移行する。
       }
     }
-    // v0.4.0: ChatGPT サインイン状態と送信同意をキャッシュする（失敗時は未サインイン扱い）。
-    try {
-      chatGptSignedIn = await _checkChatGptSignedIn().timeout(
-        const Duration(seconds: 5),
-        onTimeout: () => false,
-      );
-    } catch (_) {
-      chatGptSignedIn = false;
-    }
-    _chatGptConsent =
-        chatGptSignedIn && prefs.get(AppConfig.prefsChatGptConsentKey) == true;
     keyGuideShown = prefs.get(AppConfig.prefsKeyGuideShownKey) == true;
     final style = prefs.get(AppConfig.prefsDigStyleKey);
     digStyle = DigStyleX.fromStorage(style is String ? style : null);
     await _loadIdeas(prefs);
+    await _removeLegacyChatGptCredentials(prefs);
   }
+
+  // 旧版と同じ保護ストレージで、このアプリが保存したキーだけを対象にする。
+  static const _legacyChatGptKeys = [
+    'chatgpt_access_token',
+    'chatgpt_refresh_token',
+    'chatgpt_id_token',
+    'chatgpt_account_id',
+    'chatgpt_expires_at',
+  ];
+  static const _legacyChatGptConsentKey = 'chatgpt_remote_consent_v1';
+  static const _legacyCleanupTimeout = Duration(seconds: 2);
+
+  Future<void> _removeLegacyChatGptCredentials(SharedPreferences prefs) async {
+    // 他のキーの削除に失敗しても、残りのキーと同意を処理する。
+    _legacyChatGptCleanupFailed = false;
+    await Future.wait(_legacyChatGptKeys.map((key) async {
+      try {
+        if (await _secrets.read(key).timeout(_legacyCleanupTimeout) == null) {
+          return;
+        }
+        await _secrets.delete(key).timeout(_legacyCleanupTimeout);
+        if (await _secrets.read(key).timeout(_legacyCleanupTimeout) != null) {
+          throw const StoreFailure('旧ChatGPT連携の認証情報が残っています。');
+        }
+        _legacyChatGptRemoved = true;
+      } catch (_) {
+        _legacyChatGptCleanupFailed = true;
+      }
+    }));
+    if (_legacyChatGptConsentRemovalPending ||
+        prefs.containsKey(_legacyChatGptConsentKey)) {
+      try {
+        _checkWrite(
+          await prefs
+              .remove(_legacyChatGptConsentKey)
+              .timeout(_legacyCleanupTimeout),
+        );
+        _legacyChatGptConsentRemovalPending = false;
+        _legacyChatGptRemoved = true;
+      } catch (_) {
+        // SharedPreferences は永続化失敗時もメモリ上の値を先に変える。
+        // 再試行で永続化を確認するまで、削除済みとは扱わない。
+        _legacyChatGptCleanupFailed = true;
+        _legacyChatGptConsentRemovalPending = true;
+      }
+    }
+  }
+
+  Future<void> retryLegacyChatGptCleanup() => _saveSettings(() async {
+    try {
+      await _removeLegacyChatGptCredentials(await _prefs());
+    } catch (_) {
+      _legacyChatGptCleanupFailed = true;
+    }
+    notifyListeners();
+  });
 
   Future<void> _loadApiKey(SharedPreferences prefs) async {
     _apiKey = await _readKey() ?? '';
@@ -632,28 +619,6 @@ class IdeaStore extends ChangeNotifier {
     });
   }
 
-  Future<void> saveChatGptConsent(bool consent) {
-    if (!consent) {
-      _chatGptConsentRevision++;
-      _chatGptConsent = false;
-      _invalidateCloud();
-    }
-    final revision = ++_chatGptConsentRevision;
-    return _saveSettings(() async {
-      if (consent && !chatGptSignedIn) {
-        throw const StoreFailure('先にChatGPTでサインインしてください。');
-      }
-      final prefs = await _prefs();
-      _checkWrite(
-        await prefs.setBool(AppConfig.prefsChatGptConsentKey, consent),
-      );
-      if (_chatGptConsentRevision == revision) {
-        _chatGptConsent = consent;
-        notifyListeners();
-      }
-    });
-  }
-
   Future<void> saveModel(String value) {
     final next = AppConfig.geminiModel(value);
     if (!AppConfig.validGeminiModel(next)) {
@@ -687,22 +652,6 @@ class IdeaStore extends ChangeNotifier {
     );
   }
 
-  ChatGptBackend? _chatGpt() {
-    if (!chatGptSignedIn || !chatGptConsent) return null;
-    final grant = _cloudRevision;
-    return ChatGptBackend(
-      authService: ChatGptAuthService(
-        store: _SecretStoreTokenStore(_secrets),
-      ),
-      consentChanges: _cloudChanges,
-      maySend: () =>
-          chatGptSignedIn &&
-          chatGptConsent &&
-          _cloudRevision == grant &&
-          _isForegroundLifecycle(),
-    );
-  }
-
   OnDeviceBackend onDeviceBackend({void Function(double?)? onDownloadProgress}) =>
       OnDeviceBackend(
         onDownloadProgress: onDownloadProgress,
@@ -712,11 +661,10 @@ class IdeaStore extends ChangeNotifier {
       );
 
   /// 現在の設定でバックエンドを組む。
-  /// 優先順は オンデバイス → ChatGPT（サインイン＋同意時）→ Gemini（キー＋同意がある場合）→ 定型。
+  /// 優先順は オンデバイス → Gemini（キー＋同意がある場合）→ 定型。
   ResilientBackend backend() => ResilientBackend(
     null,
     onDevice: onDeviceBackend(),
-    chatGpt: _chatGpt(),
     remoteFactory: _remote,
   );
 

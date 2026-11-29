@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../ai_backend.dart';
 import '../app_config.dart';
-import '../chatgpt_auth_service.dart';
 import '../google_workspace.dart';
 import '../models.dart';
 import '../on_device_backend.dart';
@@ -17,13 +16,10 @@ class SettingsScreen extends StatefulWidget {
   /// v0.5.0: Google Workspace 連携（テストではフェイクを差し替える）。
   final GoogleWorkspaceService? googleService;
 
-  /// テストではフェイクまたはカスタム [ChatGptAuthService] を差し替えられる。
-  final ChatGptAuthService? chatGptAuthService;
   const SettingsScreen({
     super.key,
     required this.store,
     this.googleService,
-    this.chatGptAuthService,
   });
 
   @override
@@ -39,6 +35,8 @@ class _SettingsScreenState extends State<SettingsScreen>
   );
   bool _obscure = true;
   bool _editing = false;
+  bool _cleaningLegacyChatGpt = false;
+
   bool _checking = false;
   bool _preparingNano = false;
   bool _testingNano = false;
@@ -51,16 +49,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   String? _modelMessage;
   String? _connectionMessage;
   String? _nanoMessage;
-
-  // v0.4.0: ChatGPT サインイン。
-  late final ChatGptAuthService _chatGptAuth =
-      widget.chatGptAuthService ?? widget.store.chatGptAuthService();
-  final TextEditingController _codeCtrl = TextEditingController();
-  bool _cgWaitingBrowser = false;
-  bool _cgExchanging = false;
-  bool _cgSigningOut = false;
-  bool get _cgWorking => _cgExchanging || _cgSigningOut;
-  String? _cgMessage;
 
   // v0.5.0: Google Workspace 連携。
   late final GoogleWorkspaceService _google =
@@ -121,113 +109,15 @@ class _SettingsScreenState extends State<SettingsScreen>
     });
   }
 
-  Future<void> _chatGptSignIn() async {
-    if (_cgWaitingBrowser || _cgWorking) return;
-    setState(() {
-      _cgWaitingBrowser = true;
-      _cgMessage = null;
-    });
+  Future<void> _retryLegacyChatGptCleanup() async {
+    setState(() => _cleaningLegacyChatGpt = true);
     try {
-      await _chatGptAuth.signIn();
-      await widget.store.refreshChatGptStatus();
-      if (!mounted) return;
-      setState(
-        () => _cgMessage = widget.store.chatGptConsent
-            ? 'サインインしました。'
-            : 'サインインしました。下のスイッチをONにすると利用できます。',
-      );
-    } on ChatGptAuthException catch (e) {
-      if (!mounted) return;
-      setState(() => _cgMessage = e.message);
-    } catch (_) {
-      if (!mounted) return;
-      setState(
-        () => _cgMessage = 'ChatGPT サインインに失敗しました。通信状態を確認して、もう一度お試しください。',
-      );
+      await widget.store.retryLegacyChatGptCleanup();
     } finally {
-      if (mounted) setState(() => _cgWaitingBrowser = false);
+      if (mounted) setState(() => _cleaningLegacyChatGpt = false);
     }
   }
 
-  Future<void> _cancelChatGptSignIn() async {
-    await _chatGptAuth.cancelSignIn();
-    if (!mounted) return;
-    setState(() {
-      _cgWaitingBrowser = false;
-      _cgMessage = 'サインインをキャンセルしました。';
-    });
-  }
-
-  Future<void> _chatGptSignInWithCode() async {
-    if (_cgWorking) return;
-    setState(() {
-      _cgExchanging = true;
-      _cgMessage = null;
-    });
-    try {
-      if (_cgWaitingBrowser) {
-        await _chatGptAuth.cancelSignIn(preserveVerifier: true);
-        if (mounted) setState(() => _cgWaitingBrowser = false);
-      }
-      await _chatGptAuth.signInWithCode(_codeCtrl.text);
-      await widget.store.refreshChatGptStatus();
-      if (!mounted) return;
-      _codeCtrl.clear();
-      setState(
-        () => _cgMessage = widget.store.chatGptConsent
-            ? 'サインインしました。'
-            : 'サインインしました。下のスイッチをONにすると利用できます。',
-      );
-    } on ChatGptAuthException catch (e) {
-      if (!mounted) return;
-      setState(() => _cgMessage = e.message);
-    } catch (_) {
-      if (!mounted) return;
-      setState(
-        () => _cgMessage = '認可コードでのサインインに失敗しました。コードを確認して、もう一度お試しください。',
-      );
-    } finally {
-      if (mounted) setState(() => _cgExchanging = false);
-    }
-  }
-
-  Future<void> _chatGptSignOut() async {
-    if (_cgWorking || _cgWaitingBrowser) return;
-    setState(() => _cgSigningOut = true);
-    try {
-      await _chatGptAuth.signOut();
-      await widget.store.refreshChatGptStatus();
-      if (!mounted) return;
-      setState(() => _cgMessage = 'サインアウトしました');
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _cgMessage = 'サインアウトに失敗しました。もう一度お試しください。');
-    } finally {
-      if (mounted) setState(() => _cgSigningOut = false);
-    }
-  }
-
-  Future<void> _toggleChatGptConsent(bool value) async {
-    if (_cgWorking || _editing) return;
-    setState(() {
-      _editing = true;
-      _cgMessage = null;
-    });
-    try {
-      await widget.store.saveChatGptConsent(value);
-      if (mounted) {
-        setState(
-          () => _cgMessage = value ? 'ChatGPT送信を有効にしました。' : 'ChatGPT送信を停止しました。',
-        );
-      }
-    } on StoreFailure catch (failure) {
-      if (mounted) setState(() => _cgMessage = failure.message);
-    } catch (_) {
-      if (mounted) setState(() => _cgMessage = '設定を保存できませんでした。');
-    } finally {
-      if (mounted) setState(() => _editing = false);
-    }
-  }
 
   @override
   void initState() {
@@ -490,9 +380,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (_diagnosis?.status == OnDeviceStatus.available) {
       return '現在：端末AIが利用できます';
     }
-    if (widget.store.chatGptSignedIn && widget.store.chatGptConsent) {
-      return '現在：ChatGPTが利用できます';
-    }
     if (widget.store.hasRemoteKey && widget.store.remoteConsent) {
       return '現在：Gemini APIが利用できます';
     }
@@ -502,12 +389,10 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(_chatGptAuth.cancelSignIn());
     _connection?.dispose();
     _nano.cancelPending();
     _key.dispose();
     _model.dispose();
-    _codeCtrl.dispose();
     super.dispose();
   }
 
@@ -519,11 +404,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     final accentText = accentTextColor(context);
     final canToggleConsent =
         widget.store.hasRemoteKey || widget.store.remoteConsent;
-    final canToggleChatGptConsent =
-        widget.store.chatGptSignedIn || widget.store.chatGptConsent;
-
     return PopScope(
-      canPop: !(_editing || _preparingNano || _cgWorking),
+      canPop: !(_editing || _preparingNano),
       child: GlassBackground(
         child: Scaffold(
           backgroundColor: Colors.transparent,
@@ -568,10 +450,30 @@ class _SettingsScreenState extends State<SettingsScreen>
                 Padding(
                   padding: const EdgeInsets.only(top: 8, bottom: 12),
                   child: Text(
-                    'AIの優先順：端末AI → ChatGPT → Gemini API → 定型',
+                    'AIの優先順：端末AI → Gemini API → 定型',
                     style: TextStyle(fontSize: 13, color: muted, height: 1.4),
                   ),
                 ),
+            if (widget.store.legacyChatGptNotice case final notice?) ...[
+              GlassCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(notice, style: const TextStyle(height: 1.5)),
+                    if (widget.store.legacyChatGptCleanupFailed)
+                      TextButton(
+                        onPressed: _cleaningLegacyChatGpt
+                            ? null
+                            : _retryLegacyChatGptCleanup,
+                        child: Text(_cleaningLegacyChatGpt
+                            ? '削除を確認中…'
+                            : '認証情報の削除を再試行'),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             // 1. 端末AI（通常面は状態1行＋未取得時は「モデルを準備する」＋確認失敗時は「質問を試す」）
             GlassCard(
               child: Column(
@@ -665,149 +567,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
             ),
             const SizedBox(height: 16),
-            // 2. ChatGPT（v0.4.0: サインインで本人の ChatGPT を使う）
-            GlassCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'ChatGPT',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    widget.store.chatGptSignedIn
-                        ? widget.store.chatGptConsent
-                            ? 'サインイン済み。端末AIが使えない時は、あなたの ChatGPT で深掘りします。'
-                            : 'サインイン済み。下のスイッチをONにすると、端末AIが使えない時に ChatGPT で深掘りします。'
-                        : 'サインインすると、あなたの ChatGPT（サブスクリプション）で深掘りできます。トークンは端末の中だけに保存されます。',
-                    style: const TextStyle(fontSize: 13, height: 1.6),
-                  ),
-                  const SizedBox(height: 12),
-                  if (widget.store.chatGptSignedIn)
-                    OutlinedButton(
-                      onPressed: _cgWorking ? null : _chatGptSignOut,
-                      child: Text(_cgSigningOut ? 'サインアウト中…' : 'サインアウト'),
-                    )
-                  else if (_cgWaitingBrowser)
-                    Row(
-                      children: [
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        const SizedBox(width: 10),
-                        const Expanded(
-                          child: Text(
-                            'ブラウザでサインイン中…',
-                            style: TextStyle(fontSize: 13),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _cgWorking ? null : _cancelChatGptSignIn,
-                          child: const Text('キャンセル'),
-                        ),
-                      ],
-                    )
-                  else
-                    FilledButton.tonal(
-                      onPressed: _cgWorking ? null : _chatGptSignIn,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: accentTonalFill(context),
-                        foregroundColor: accentText,
-                      ),
-                      child: Text(_cgExchanging ? 'サインイン中…' : 'ChatGPTでサインイン'),
-                    ),
-                  if (_cgMessage != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      _cgMessage!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.6,
-                        color: widget.store.chatGptSignedIn &&
-                                !widget.store.chatGptConsent &&
-                                _cgMessage!.contains('スイッチをON')
-                            ? accentText
-                            : null,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  const Divider(height: 1),
-                  const SizedBox(height: 8),
-                  Material(
-                    type: MaterialType.transparency,
-                    child: SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('端末AIが使えないときにChatGPTを使う'),
-                      subtitle: !canToggleChatGptConsent
-                          ? Text(
-                              'サインインするとONにできます。',
-                              style: TextStyle(fontSize: 12, color: muted),
-                            )
-                          : null,
-                      value: widget.store.chatGptConsent,
-                      onChanged: _cgWorking || _editing || !canToggleChatGptConsent
-                          ? null
-                          : _toggleChatGptConsent,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '送信内容：タイトル・メモ・深掘りの回答をOpenAIへ送信します。\n'
-                    '注意点：個人情報や機密情報は入力しないでください。この連携は非公式な方式のため、仕様変更により予告なく利用できなくなる場合があります。',
-                    style: TextStyle(fontSize: 13, color: muted, height: 1.5),
-                  ),
-                  if (!widget.store.chatGptSignedIn) ...[
-                    const SizedBox(height: 6),
-                    Material(
-                      type: MaterialType.transparency,
-                      child: ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        title: const Text(
-                          'ブラウザから戻れない時は',
-                          style: TextStyle(fontSize: 13),
-                        ),
-                        childrenPadding: const EdgeInsets.only(bottom: 8),
-                        children: [
-                          const Text(
-                            'サインインを開始したあと、ブラウザに表示された認可コードを貼り付けてください。',
-                            style: TextStyle(fontSize: 12, height: 1.6),
-                          ),
-                          const SizedBox(height: 8),
-                          TextField(
-                            controller: _codeCtrl,
-                            enabled: !_cgWorking,
-                            autocorrect: false,
-                            enableSuggestions: false,
-                            enableIMEPersonalizedLearning: false,
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (_) {
-                              if (!_cgWorking) _chatGptSignInWithCode();
-                            },
-                            decoration: glassInputDecoration(
-                              context,
-                              labelText: '認可コード',
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          OutlinedButton(
-                            onPressed: _cgWorking ? null : _chatGptSignInWithCode,
-                            child: Text(
-                              _cgExchanging ? '確認中…' : 'コードでサインイン',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            // 3. クラウドAI（キー入力＋取得先1行 → 保存 → クラウド送信スイッチ＋必須開示2要素）
+            // 2. クラウドAI（キー入力＋取得先1行 → 保存 → クラウド送信スイッチ＋必須開示2要素）
             GlassCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -918,7 +678,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
             ),
             const SizedBox(height: 16),
-            // 4. Google Workspace（v0.5.0: 企画メモを Google ドキュメント化）
+            // 3. Google Workspace（v0.5.0: 企画メモを Google ドキュメント化）
             GlassCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

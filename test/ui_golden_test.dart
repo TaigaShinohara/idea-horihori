@@ -47,11 +47,7 @@ void main() {
 
   Future<IdeaStore> loadedStore({int ideaCount = 0}) async {
     SharedPreferences.setMockInitialValues({});
-    // セキュア保存チャネルは widget テストでハングするため、両方とも差し替える。
-    final store = IdeaStore(
-      secrets: FakeSecretStore(),
-      chatGptChecker: () async => false,
-    );
+    final store = IdeaStore(secrets: FakeSecretStore());
     await store.load();
     for (var i = 0; i < ideaCount; i++) {
       await store.addIdea('アイデア${i + 1}：散歩メモアプリ', '思いつきメモ');
@@ -128,7 +124,6 @@ void main() {
       await tester.pump();
       expect(find.text('端末AI'), findsOneWidget);
       expect(find.text('モデルを準備する'), findsOneWidget);
-      // v0.4.0 で ChatGPT カードが入り、詳細カードはスクロール先になった。
       // 存在確認のためスクロールしてから先頭に戻して撮影する。
       await tester.scrollUntilVisible(
         find.text('詳細・動作確認'),
@@ -303,9 +298,8 @@ void main() {
       ));
       await tester.pump();
 
-      expect(find.textContaining('送信内容：'), findsNWidgets(2));
-      expect(find.textContaining('注意点：'), findsNWidgets(2));
-      expect(find.textContaining('OpenAIへ送信します'), findsOneWidget);
+      expect(find.textContaining('送信内容：'), findsOneWidget);
+      expect(find.textContaining('注意点：'), findsOneWidget);
       expect(find.textContaining('GoogleのGemini APIへ送信します'), findsOneWidget);
       expect(find.textContaining('Google AI Studio'), findsOneWidget);
 
