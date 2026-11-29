@@ -435,6 +435,9 @@ class _ThrowingBackend implements AiBackend {
   @override
   Future<List<String>> nameCandidates({required Idea idea}) async =>
       throw Exception('on-device unavailable');
+  @override
+  Future<ConceptSet> draftConcept({required Idea idea}) async =>
+      throw Exception('on-device unavailable');
 }
 
 class _MemoryTokenStore implements TokenStore {

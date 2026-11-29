@@ -58,6 +58,16 @@ class _FakeRemote implements AiBackend {
   }
 
   @override
+  Future<ConceptSet> draftConcept({required Idea idea}) async {
+    if (fail) throw Exception('network down');
+    return ConceptSet(
+      concept: 'コンセプト',
+      pillars: const ['柱1', '柱2', '柱3'],
+      updatedAt: DateTime(2026, 11, 20),
+    );
+  }
+
+  @override
   Future<PlanMemo> summarize({
     required Idea idea,
     required List<QaEntry> history,
