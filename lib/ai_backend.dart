@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart' show Listenable;
 import 'package:http/http.dart' as http;
 
 import 'app_config.dart';
+import 'chatgpt_oauth.dart';
+import 'chatgpt_responses.dart';
 import 'concept_draft.dart';
 import 'dig_mode.dart';
 import 'on_device_backend.dart';
@@ -18,13 +20,14 @@ import 'session_logic.dart';
 
 /// 応答がどこから来たか（K1: モード開示のために画面へ伝える）。
 /// 本体は models.dart。
+export 'chatgpt_oauth.dart' show ChatGptFailure;
 export 'models.dart' show AnswerSource;
 
 class AiCancelled implements Exception {
   const AiCancelled();
 }
 
-enum AiPhase { onDevice, cloud }
+enum AiPhase { onDevice, chatGpt, cloud }
 
 enum GeminiFailure implements Exception {
   invalidKey('APIキーが拒否されました。Google AI Studioでキーとアクセス権を確認してください。'),
@@ -87,8 +90,155 @@ abstract interface class GuidedDigBackend implements AiBackend {
   });
 }
 
+/// Shares the prompts and validation between remote generation providers.
+abstract class _GuidedRemoteBackend implements GuidedDigBackend {
+  bool get structuredOutput;
+  Exception get badResponse;
+  Future<String> generatePrompt(String prompt, Map<String, Object> schema);
+
+  static const _text = {'type': 'string'};
+  static const _choices = {
+    'type': 'array',
+    'items': _text,
+    'minItems': 3,
+    'maxItems': 3,
+  };
+  static const _score = {'type': 'integer', 'minimum': 1, 'maximum': 3};
+  static const _questionSchema = {
+    'type': 'object',
+    'properties': {'id': _text, 'text': _text, 'choices': _choices},
+    'required': ['id', 'text', 'choices'],
+  };
+  static const _memoSchema = {
+    'type': 'object',
+    'properties': {
+      'what': _text,
+      'who': _text,
+      'why': _text,
+      'how': _text,
+      'nextStep': _text,
+      'ease': _score,
+      'spark': _score,
+    },
+    'required': ['what', 'who', 'why', 'how', 'nextStep', 'ease', 'spark'],
+  };
+  static const _namesSchema = {
+    'type': 'object',
+    'properties': {'candidates': _choices},
+    'required': ['candidates'],
+  };
+
+  @override
+  Future<DigQuestion> nextQuestion({
+    required Idea idea,
+    required List<QaEntry> history,
+    DigStyle style = DigStyle.friend,
+    DigViewpoint viewpoint = DigViewpoint.none,
+    bool contrarianDue = false,
+    FirstDigContext? firstDig,
+  }) async {
+    if (firstDig != null) {
+      final input = Prompts.firstDigQuestion(
+        title: idea.title,
+        note: idea.note,
+        context: firstDig,
+        style: style,
+        viewpoint: viewpoint,
+        structuredOutput: structuredOutput,
+      );
+      final text = await generatePrompt(input.prompt, input.schema);
+      final question = Prompts.parseFirstDigQuestion(
+        text,
+        context: firstDig,
+        anchorSource: input.anchorSource,
+        style: style,
+      );
+      if (question == null) throw badResponse;
+      return question;
+    }
+    final text = await generatePrompt(
+      Prompts.nextQuestion(
+        title: idea.title,
+        note: idea.note,
+        history: history,
+        latestMemo: idea.memos.isEmpty ? null : idea.memos.last,
+        style: style,
+        viewpoint: viewpoint,
+        contrarian: contrarianDue,
+        conceptSet: idea.conceptSet,
+      ),
+      _questionSchema,
+    );
+    final q = Prompts.parseQuestion(text);
+    if (q == null) throw badResponse;
+    // 逆張りとして出させた質問には印を付けて返す（取り消し時の復元用）。
+    return contrarianDue ? q.copyWith(isContrarian: true) : q;
+  }
+
+  @override
+  Future<PlanMemo> summarize({
+    required Idea idea,
+    required List<QaEntry> history,
+    required int version,
+    DigStyle style = DigStyle.friend,
+    bool reviewDraft = false,
+  }) async {
+    final note = idea.note;
+    final text = await generatePrompt(
+      Prompts.summarize(
+        title: idea.title,
+        note: note,
+        history: history,
+        latestMemo: idea.memos.isEmpty ? null : idea.memos.last,
+        style: style,
+        reviewDraft: reviewDraft,
+        structuredOutput: structuredOutput,
+        conceptSet: idea.conceptSet,
+      ),
+      reviewDraft ? Prompts.reviewMemoSchema : _memoSchema,
+    );
+    final memo = Prompts.parseMemo(
+      text,
+      version: version,
+      reviewDraft: reviewDraft,
+      history: history,
+      note: note,
+    );
+    if (memo == null) throw badResponse;
+    return memo;
+  }
+
+  @override
+  Future<List<String>> nameCandidates({required Idea idea}) async {
+    if (idea.memos.isEmpty) throw badResponse;
+    final text = await generatePrompt(
+      Prompts.nameCandidates(title: idea.title, memo: idea.memos.last),
+      _namesSchema,
+    );
+    final names = Prompts.parseNameCandidates(text);
+    if (names.length < 3) throw badResponse;
+    return names;
+  }
+
+  @override
+  Future<ConceptSet> draftConcept({required Idea idea}) async {
+    if (idea.memos.isEmpty) throw badResponse;
+    final text = await generatePrompt(
+      Prompts.conceptDraft(
+        title: idea.title,
+        note: idea.note,
+        memo: idea.memos.last,
+      ),
+      Prompts.conceptSchema,
+    );
+    final concept = Prompts.parseConcept(text);
+    if (concept == null) throw badResponse;
+    return concept;
+  }
+}
+
 /// Gemini REST (generateContent) 実装。キーはログに出さない。
-class GeminiBackend implements GuidedDigBackend {
+class GeminiBackend extends _GuidedRemoteBackend {
   final String apiKey;
   final String model;
   final http.Client? _client;
@@ -224,7 +374,8 @@ class GeminiBackend implements GuidedDigBackend {
     }
   }
 
-  Future<String> _generate(String prompt, Map<String, Object> schema) async {
+  @override
+  Future<String> generatePrompt(String prompt, Map<String, Object> schema) async {
     final decoded = await _request(
       body: {
         'contents': [
@@ -264,145 +415,31 @@ class GeminiBackend implements GuidedDigBackend {
     return text;
   }
 
-  static const _text = {'type': 'string'};
-  static const _choices = {
-    'type': 'array',
-    'items': _text,
-    'minItems': 3,
-    'maxItems': 3,
-  };
-  static const _score = {'type': 'integer', 'minimum': 1, 'maximum': 3};
-  static const _questionSchema = {
-    'type': 'object',
-    'properties': {'id': _text, 'text': _text, 'choices': _choices},
-    'required': ['id', 'text', 'choices'],
-  };
-  static const _memoSchema = {
-    'type': 'object',
-    'properties': {
-      'what': _text,
-      'who': _text,
-      'why': _text,
-      'how': _text,
-      'nextStep': _text,
-      'ease': _score,
-      'spark': _score,
-    },
-    'required': ['what', 'who', 'why', 'how', 'nextStep', 'ease', 'spark'],
-  };
-  static const _namesSchema = {
-    'type': 'object',
-    'properties': {'candidates': _choices},
-    'required': ['candidates'],
-  };
+  @override
+  bool get structuredOutput => true;
 
   @override
-  Future<DigQuestion> nextQuestion({
-    required Idea idea,
-    required List<QaEntry> history,
-    DigStyle style = DigStyle.friend,
-    DigViewpoint viewpoint = DigViewpoint.none,
-    bool contrarianDue = false,
-    FirstDigContext? firstDig,
-  }) async {
-    if (firstDig != null) {
-      final input = Prompts.firstDigQuestion(
-        title: idea.title,
-        note: idea.note,
-        context: firstDig,
-        style: style,
-        viewpoint: viewpoint,
-        structuredOutput: true,
-      );
-      final text = await _generate(input.prompt, input.schema);
-      final question = Prompts.parseFirstDigQuestion(
-        text,
-        context: firstDig,
-        anchorSource: input.anchorSource,
-        style: style,
-      );
-      if (question == null) throw GeminiFailure.invalidResponse;
-      return question;
-    }
-    final text = await _generate(
-      Prompts.nextQuestion(
-        title: idea.title,
-        note: idea.note,
-        history: history,
-        latestMemo: idea.memos.isEmpty ? null : idea.memos.last,
-        style: style,
-        viewpoint: viewpoint,
-        contrarian: contrarianDue,
-        conceptSet: idea.conceptSet,
-      ),
-      _questionSchema,
-    );
-    final q = Prompts.parseQuestion(text);
-    if (q == null) throw GeminiFailure.invalidResponse;
-    // 逆張りとして出させた質問には印を付けて返す（取り消し時の復元用）。
-    return contrarianDue ? q.copyWith(isContrarian: true) : q;
-  }
+  Exception get badResponse => GeminiFailure.invalidResponse;
+}
+
+class ChatGptBackend extends _GuidedRemoteBackend {
+  ChatGptBackend(this.responses);
+  final ChatGptResponses responses;
 
   @override
-  Future<PlanMemo> summarize({
-    required Idea idea,
-    required List<QaEntry> history,
-    required int version,
-    DigStyle style = DigStyle.friend,
-    bool reviewDraft = false,
-  }) async {
-    final note = idea.note;
-    final text = await _generate(
-      Prompts.summarize(
-        title: idea.title,
-        note: note,
-        history: history,
-        latestMemo: idea.memos.isEmpty ? null : idea.memos.last,
-        style: style,
-        reviewDraft: reviewDraft,
-        structuredOutput: true,
-        conceptSet: idea.conceptSet,
-      ),
-      reviewDraft ? Prompts.reviewMemoSchema : _memoSchema,
-    );
-    final memo = Prompts.parseMemo(
-      text,
-      version: version,
-      reviewDraft: reviewDraft,
-      history: history,
-      note: note,
-    );
-    if (memo == null) throw GeminiFailure.invalidResponse;
-    return memo;
-  }
+  bool get isRemote => true;
 
   @override
-  Future<List<String>> nameCandidates({required Idea idea}) async {
-    if (idea.memos.isEmpty) throw GeminiFailure.invalidResponse;
-    final text = await _generate(
-      Prompts.nameCandidates(title: idea.title, memo: idea.memos.last),
-      _namesSchema,
-    );
-    final names = Prompts.parseNameCandidates(text);
-    if (names.length < 3) throw GeminiFailure.invalidResponse;
-    return names;
-  }
+  bool get structuredOutput => false;
 
   @override
-  Future<ConceptSet> draftConcept({required Idea idea}) async {
-    if (idea.memos.isEmpty) throw GeminiFailure.invalidResponse;
-    final text = await _generate(
-      Prompts.conceptDraft(
-        title: idea.title,
-        note: idea.note,
-        memo: idea.memos.last,
-      ),
-      Prompts.conceptSchema,
-    );
-    final concept = Prompts.parseConcept(text);
-    if (concept == null) throw GeminiFailure.invalidResponse;
-    return concept;
-  }
+  Exception get badResponse => ChatGptFailure.response;
+
+  @override
+  Future<String> generatePrompt(String prompt, Map<String, Object> schema) =>
+      responses.generate(prompt);
+
+  void cancelPending() => responses.cancelPending();
 }
 
 /// ローカルフォールバック実装（キー未設定／オフライン／API失敗時）。
@@ -532,6 +569,7 @@ class LocalBackend implements GuidedDigBackend {
 class ResilientBackend implements GuidedDigBackend {
   final AiBackend? _fixedRemote;
   final AiBackend? Function()? remoteFactory;
+  final ChatGptBackend? Function()? chatGptFactory;
   AiBackend? get remote =>
       remoteFactory == null ? _fixedRemote : remoteFactory!();
 
@@ -543,11 +581,13 @@ class ResilientBackend implements GuidedDigBackend {
     this._fixedRemote, {
     this.onDevice,
     this.remoteFactory,
+    this.chatGptFactory,
   });
 
   void Function(AiPhase)? onPhase;
   Completer<void>? _active;
   GeminiBackend? _activeRemote;
+  ChatGptBackend? _activeChatGpt;
 
   /// 直近の呼び出し（質問・まとめ共通）の応答元。未呼び出しなら null。
   AnswerSource? lastSource;
@@ -556,6 +596,7 @@ class ResilientBackend implements GuidedDigBackend {
   /// キー未設定で最初からローカルの場合は false。
   bool lastRemoteFailed = false;
   GeminiFailure? lastRemoteError;
+  ChatGptFailure? lastChatGptError;
 
   /// 直近の呼び出しでオンデバイスが失敗し次へ倒れたか（v0.3.0 PoC）。
   bool lastOnDeviceFailed = false;
@@ -589,6 +630,7 @@ class ResilientBackend implements GuidedDigBackend {
     if (active == null || active.isCompleted) return;
     active.complete();
     _activeRemote?.cancelPending();
+    _activeChatGpt?.cancelPending();
     final candidate = onDevice;
     if (candidate is OnDeviceBackend) {
       candidate.cancelPending();
@@ -605,7 +647,7 @@ class ResilientBackend implements GuidedDigBackend {
   DigModeKind get currentModeKind {
     final s = lastSource;
     if (s == AnswerSource.onDevice) return DigModeKind.onDevice;
-    if (s == AnswerSource.remote) return DigModeKind.ai;
+    if (s == AnswerSource.remote || s == AnswerSource.chatGpt) return DigModeKind.ai;
     if (s == AnswerSource.local &&
         (lastOnDeviceFailed || lastRemoteFailed)) {
       return DigModeKind.templateFailed;
@@ -617,7 +659,7 @@ class ResilientBackend implements GuidedDigBackend {
     return DigModeKind.templateNoKey;
   }
 
-  /// 候補を優先順（オンデバイス→Gemini→ローカル）で試す共通処理。
+  /// 端末AI、選択済みのクラウドAI、定型の順で試す。
   Future<(T, AnswerSource)> _run<T>(
     Future<T> Function(AiBackend backend) op,
     Future<T> Function() localOp, {
@@ -648,10 +690,14 @@ class ResilientBackend implements GuidedDigBackend {
       }
     }
 
+    // Hold the selected provider for the entire operation, including while
+    // waiting for the on-device attempt.
+    final chatGpt = templateOnly ? null : chatGptFactory?.call();
     var onDeviceFailed = false;
     String? onDeviceError;
     var remoteFailed = false;
     GeminiFailure? remoteError;
+    ChatGptFailure? chatGptError;
 
     (T, AnswerSource) commit(T result, AnswerSource source) {
       checkCancelled();
@@ -659,6 +705,7 @@ class ResilientBackend implements GuidedDigBackend {
       lastOnDeviceError = onDeviceError;
       lastRemoteFailed = remoteFailed;
       lastRemoteError = remoteError;
+      lastChatGptError = chatGptError;
       lastManualTemplate = templateOnly;
       lastSource = source;
       return (result, source);
@@ -668,6 +715,7 @@ class ResilientBackend implements GuidedDigBackend {
     lastOnDeviceError = null;
     lastRemoteFailed = false;
     lastRemoteError = null;
+    lastChatGptError = null;
     lastManualTemplate = templateOnly;
     if (!templateOnly && onDevice != null) {
       checkCancelled();
@@ -686,6 +734,24 @@ class ResilientBackend implements GuidedDigBackend {
       }
     }
     checkCancelled();
+    if (chatGpt != null) {
+      onPhase?.call(AiPhase.chatGpt);
+      checkCancelled();
+      try {
+        _activeChatGpt = chatGpt;
+        final result = await op(chatGpt);
+        return commit(result, AnswerSource.chatGpt);
+      } on ChatGptFailure catch (failure) {
+        checkCancelled();
+        if (failure != ChatGptFailure.cancelled) {
+          remoteFailed = true;
+          chatGptError = failure;
+        }
+      } finally {
+        if (identical(_activeChatGpt, chatGpt)) _activeChatGpt = null;
+      }
+      return commit(await localOp(), AnswerSource.local);
+    }
     final cloud = templateOnly ? null : remote;
     if (cloud != null) {
       checkCancelled();
@@ -711,7 +777,7 @@ class ResilientBackend implements GuidedDigBackend {
   }
 
   @override
-  bool get isRemote => remote != null;
+  bool get isRemote => chatGptFactory?.call() != null || remote != null;
 
   @override
   Future<DigQuestion> nextQuestion({

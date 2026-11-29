@@ -202,7 +202,8 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       isLocalSource: true,
       hasRemoteKey: widget.store.hasRemoteKey,
       remoteConsent: widget.store.remoteConsent,
-      lastRemoteFailed: _backend.lastRemoteError != null,
+      lastRemoteFailed:
+          _backend.lastRemoteError != null || _backend.lastChatGptError != null,
       onDeviceNeedsDownload: cachedStatus == OnDeviceStatus.needsDownload,
       manualTemplate: _backend.lastManualTemplate,
     );
@@ -211,9 +212,10 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   bool _canRetryWithAi() {
     if (_busy || _question?.source != AnswerSource.local) return false;
     if (_returnedFromSettings) return true;
-    if (_backend.lastRemoteError != null) {
+    if (_backend.lastRemoteError != null || _backend.lastChatGptError != null) {
       return true;
     }
+    if (widget.store.chatGpt?.consent == true) return true;
     if (widget.store.hasRemoteKey && widget.store.remoteConsent) return true;
     if (widget.store.cachedOnDeviceStatus?.status == OnDeviceStatus.available) {
       return true;
@@ -343,6 +345,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
         setState(() {
           _question = previousQuestion;
           _retryNotice =
+              _backend.lastChatGptError?.message ??
               _backend.lastRemoteError?.message ??
               reason?.message ??
               'AIでの聞き直しができませんでした。このまま定型で続けられます。';
@@ -528,7 +531,8 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       if (!mounted || !_current(request)) return;
       _unsavedDraft = null;
       _reviewEdit = draft.memo;
-      final failureMessage = _backend.lastRemoteError?.message;
+      final failureMessage =
+          _backend.lastChatGptError?.message ?? _backend.lastRemoteError?.message;
       if (failureMessage != null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(failureMessage)));
@@ -778,12 +782,14 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     if (_summarizing) {
       return switch (_phase) {
         AiPhase.onDevice => '端末AIで企画メモにまとめています…',
+        AiPhase.chatGpt => 'ChatGPTで企画メモにまとめています…',
         AiPhase.cloud => 'Geminiで企画メモにまとめています…',
         null => '企画メモにまとめています…',
       };
     }
     return switch (_phase) {
       AiPhase.onDevice => '端末AIで考えています…',
+      AiPhase.chatGpt => 'ChatGPTで考えています…',
       AiPhase.cloud => 'Geminiで考えています…',
       null => 'つぎの質問を考えています…',
     };
@@ -842,7 +848,8 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     final fallbackReason = _currentFallbackReason();
     final showSettingsButton =
         (fallbackReason != null && fallbackReason.suggestsSettings) ||
-        _backend.lastRemoteError == GeminiFailure.invalidKey;
+        _backend.lastRemoteError == GeminiFailure.invalidKey ||
+        _backend.lastChatGptError != null;
     final showOneTimeGuide =
         showSettingsButton && (!widget.store.keyGuideShown || _guidePrompted);
     if (showOneTimeGuide && !_guidePrompted) {
@@ -1003,11 +1010,13 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                                 ),
                                 if (_retryNotice != null ||
                                     _backend.lastRemoteError != null ||
+                                    _backend.lastChatGptError != null ||
                                     fallbackReason != null) ...[
                                   const SizedBox(height: 10),
                                   _FallbackBanner(
                                     message:
                                         _retryNotice ??
+                                        _backend.lastChatGptError?.message ??
                                         _backend.lastRemoteError?.message ??
                                         fallbackReason!.message,
                                     showSettings: showSettingsButton,

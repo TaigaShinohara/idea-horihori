@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../ai_backend.dart';
 import '../app_config.dart';
+import '../chatgpt_connection.dart';
 import '../google_workspace.dart';
 import '../models.dart';
 import '../on_device_backend.dart';
@@ -380,6 +382,9 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (_diagnosis?.status == OnDeviceStatus.available) {
       return '現在：端末AIが利用できます';
     }
+    if (widget.store.chatGpt?.consent == true) {
+      return '現在：ChatGPTプランが利用できます';
+    }
     if (widget.store.hasRemoteKey && widget.store.remoteConsent) {
       return '現在：Gemini APIが利用できます';
     }
@@ -389,12 +394,18 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.store.chatGpt?.cancelSignIn();
     _connection?.dispose();
     _nano.cancelPending();
     _key.dispose();
     _model.dispose();
     super.dispose();
   }
+
+  Widget _aiSummaryLabel() => Text(
+    _currentAiSummary(),
+    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -436,13 +447,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                       Icon(Icons.auto_awesome, size: 18, color: accentText),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          _currentAiSummary(),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        child: widget.store.chatGpt == null
+                            ? _aiSummaryLabel()
+                            : ListenableBuilder(
+                                listenable: widget.store.chatGpt!,
+                                builder: (_, _) => _aiSummaryLabel(),
+                              ),
                       ),
                     ],
                   ),
@@ -450,7 +460,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                 Padding(
                   padding: const EdgeInsets.only(top: 8, bottom: 12),
                   child: Text(
-                    'AIの優先順：端末AI → Gemini API → 定型',
+                    widget.store.chatGpt == null
+                        ? 'AIの優先順：端末AI → Gemini API → 定型'
+                        : 'AIの優先順：端末AI → ChatGPT または Gemini API → 定型',
                     style: TextStyle(fontSize: 13, color: muted, height: 1.4),
                   ),
                 ),
@@ -567,6 +579,13 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
             ),
             const SizedBox(height: 16),
+            if (widget.store.chatGpt case final connection?) ...[
+              _ChatGptSettings(
+                connection: connection,
+                privacyUrl: AppConfig.chatGptPrivacyUrl!,
+              ),
+              const SizedBox(height: 16),
+            ],
             // 2. クラウドAI（キー入力＋取得先1行 → 保存 → クラウド送信スイッチ＋必須開示2要素）
             GlassCard(
               child: Column(
@@ -881,4 +900,123 @@ class _SettingsScreenState extends State<SettingsScreen>
       ),
     );
   }
+}
+
+class _ChatGptSettings extends StatelessWidget {
+  const _ChatGptSettings({required this.connection, required this.privacyUrl});
+  final ChatGptConnection connection;
+  final Uri privacyUrl;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: connection,
+    builder: (context, _) {
+      final account = connection.account;
+      final registrations = connection.registrations;
+      return GlassCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'ChatGPT',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'ChatGPTと任意で接続できます。接続時にアカウントを確認し、'
+              'OpenAIの画面でプラン利用を選べます。'
+              '接続情報と確認済みのメールアドレスはこの端末の保護領域に保存します。',
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () =>
+                    launchUrl(privacyUrl, mode: LaunchMode.externalApplication),
+                child: const Text('プライバシーポリシー'),
+              ),
+            ),
+            if (registrations.length > 1)
+              DropdownButton<String>(
+                isExpanded: true,
+                value: account?.clientId,
+                onChanged: connection.busy
+                    ? null
+                    : (id) {
+                        if (id != null) unawaited(connection.selectAccount(id));
+                      },
+                items: [
+                  for (final (index, registration) in registrations.indexed)
+                    DropdownMenuItem(
+                      value: registration.clientId,
+                      child: Text(
+                        '${registration.email ?? 'ChatGPT'}（接続 ${index + 1}）',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              )
+            else if (account != null)
+              Text(account.email ?? 'ChatGPTアカウントを登録済み'),
+            if (connection.signingIn)
+              TextButton(
+                onPressed: connection.cancelSignIn,
+                child: const Text('接続をキャンセル'),
+              )
+            else if (connection.canUsePlan)
+              OutlinedButton(
+                onPressed: connection.busy ? null : connection.signOut,
+                child: const Text('この接続からサインアウト'),
+              )
+            else
+              FilledButton.tonal(
+                onPressed: connection.busy
+                    ? null
+                    : () => connection.signIn(
+                        registration: account,
+                        requestConsent: account != null,
+                      ),
+                child: Text(account == null ? 'ChatGPTで続ける' : 'ChatGPTに再接続する'),
+              ),
+            if (account != null &&
+                !connection.canUsePlan &&
+                !connection.signingIn)
+              TextButton(
+                onPressed: connection.busy ? null : connection.forgetAccount,
+                child: const Text('この端末の接続情報を消去'),
+              ),
+            if (account != null && !connection.signingIn)
+              TextButton(
+                onPressed: connection.busy ? null : () => connection.signIn(),
+                child: const Text('別のChatGPTアカウントを接続'),
+              ),
+            if (connection.message case final message?)
+              Text(message, style: const TextStyle(height: 1.5)),
+            const Divider(),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('端末AIが使えないときにChatGPTプランを使う'),
+              subtitle: const Text(
+                '質問、企画メモ、名前候補、コンセプトの生成に必要な'
+                'タイトル・元メモ・質問と回答・企画メモ・コンセプトをOpenAIへ送信します。'
+                '子どもの個人情報や機密情報を含む場合はオフにしてください。'
+                '利用上限はChatGPTの設定に従います。アプリ再起動時はオフに戻ります。',
+              ),
+              value: connection.consent,
+              onChanged: connection.canUsePlan && !connection.busy
+                  ? connection.setConsent
+                  : null,
+            ),
+            if (account != null)
+              TextButton(
+                onPressed: () => launchUrl(
+                  Uri.parse('https://chatgpt.com/settings/usage'),
+                  mode: LaunchMode.externalApplication,
+                ),
+                child: const Text('ChatGPTで利用状況を管理'),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }

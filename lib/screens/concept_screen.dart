@@ -89,7 +89,10 @@ class _ConceptScreenState extends State<ConceptScreen>
     try {
       final draft = await _backend.draftConcept(idea: idea);
       if (!mounted) return;
-      setState(() => _fill(draft));
+      setState(() {
+        _fill(draft);
+        _error = _backend.lastChatGptError?.message;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = '下書きを作れませんでした。通信状態を確認して、もう一度お試しください。');
@@ -100,6 +103,7 @@ class _ConceptScreenState extends State<ConceptScreen>
 
   String _loadingLabel() => switch (_phase) {
     AiPhase.onDevice => '端末AIでコンセプトを考えています…',
+    AiPhase.chatGpt => 'ChatGPTでコンセプトを考えています…',
     AiPhase.cloud => 'Geminiでコンセプトを考えています…',
     null => 'コンセプトを考えています…',
   };
