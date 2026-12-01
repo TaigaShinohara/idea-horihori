@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dig_mode.dart';
 import 'first_dig.dart';
 import 'models.dart';
+import 'review_draft_grounding.dart';
 
 /// Gemini へ渡すプロンプト生成と、応答JSONの解釈（純ロジック寄り）。
 class Prompts {
@@ -580,7 +581,7 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
         if (!_safeText(trimmed)) return null;
         values[key] = trimmed;
       }
-      return PlanMemo(
+      final draft = PlanMemo(
         what: values['what'] ?? '',
         who: values['who'] ?? '',
         why: values['why'] ?? '',
@@ -590,6 +591,12 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
         createdAt: now ?? DateTime.now(),
         version: version,
       );
+      if (history.isEmpty) return draft;
+      return ReviewDraftGrounding.fromAnswers(
+        history,
+        budget: budget,
+        note: note,
+      ).replaceModelText(draft);
     }
     final values = <String>[];
     for (final key in _memoFields) {

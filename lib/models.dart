@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'dig_mode.dart';
@@ -20,7 +21,7 @@ enum AnswerSource {
   }
 }
 
-/// 成長段階: 種(登録直後) → 芽(深掘り中) → 実(メモ1つ以上)
+/// 成長段階: 種(登録直後) → 芽(深掘り中) → 実(決まったことがあるメモ)
 enum GrowthStage { seed, sprout, fruit }
 
 extension GrowthStageX on GrowthStage {
@@ -133,6 +134,16 @@ class QaEntry {
     axis: j['axis'] is String ? j['axis'] as String : null,
     undecided: j['undecided'] == true,
   );
+
+  /// 壊れた回答1件だけを飛ばす。質問や本文が読めないときは null。
+  static QaEntry? tryDecode(Object? raw) {
+    if (raw is! Map) return null;
+    try {
+      return QaEntry.fromJson(Map<String, dynamic>.from(raw));
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 /// 入力原文と、版の作成に使った回答の範囲。
@@ -228,6 +239,8 @@ class PlanMemo {
     String? openQuestions,
     DateTime? createdAt,
     int? version,
+    int? ease,
+    int? spark,
   }) => PlanMemo(
     what: what ?? this.what,
     who: who ?? this.who,
@@ -236,8 +249,8 @@ class PlanMemo {
     nextStep: nextStep ?? this.nextStep,
     createdAt: createdAt ?? this.createdAt,
     version: version ?? this.version,
-    ease: openQuestions == null && this.openQuestions == null ? ease : null,
-    spark: openQuestions == null && this.openQuestions == null ? spark : null,
+    ease: ease ?? this.ease,
+    spark: spark ?? this.spark,
     source: source ?? this.source,
     input: input ?? this.input,
     openQuestions: openQuestions ?? this.openQuestions,
@@ -291,6 +304,36 @@ class PlanMemo {
         ? j['openQuestions'] as String
         : null,
   );
+
+  /// 壊れた企画メモ1件だけを飛ばす。
+  static PlanMemo? tryDecode(Object? raw) {
+    if (raw is! Map) return null;
+    try {
+      return PlanMemo.fromJson(Map<String, dynamic>.from(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// 保存したメモに、欄の埋まり方から作りやすさとワクワク度を付ける。
+/// 決まった欄も次に試すことも空なら、点数は付けない。
+PlanMemo withSavedFitness(PlanMemo memo) {
+  final hasPath =
+      memo.hasConfirmedDetails || memo.nextStep.trim().isNotEmpty;
+  if (!hasPath) return memo;
+  final buildSlots = [
+    memo.what,
+    memo.how,
+    memo.nextStep,
+  ].where((value) => value.trim().isNotEmpty).length;
+  final ease = (buildSlots == 0 ? 1 : buildSlots).clamp(1, 3);
+  final spark =
+      (1 +
+              (memo.who.trim().isNotEmpty ? 1 : 0) +
+              (memo.why.trim().isNotEmpty ? 1 : 0))
+          .clamp(1, 3);
+  return memo.copyWith(ease: ease, spark: spark);
 }
 
 class MemoDraft {
@@ -400,6 +443,68 @@ class DigSession {
         reviewDraft: MemoDraft.fromJson(j['reviewDraft']),
         reviewOpen: j['reviewOpen'] == true,
       );
+
+  /// 壊れた回答だけを飛ばし、読める回答と下書きは残す。
+  /// セッション自体のIDが読めないときだけ session は null。
+  static ({DigSession? session, int skipped}) decodeLenient(Object? raw) {
+    if (raw is! Map) return (session: null, skipped: 1);
+    final json = Map<String, dynamic>.from(raw);
+    final id = json['id'];
+    if (id is! String || id.isEmpty) return (session: null, skipped: 1);
+    var skipped = 0;
+    final answers = <QaEntry>[];
+    final rawAnswers = json['answers'];
+    if (rawAnswers is List) {
+      for (final item in rawAnswers) {
+        final answer = QaEntry.tryDecode(item);
+        if (answer == null) {
+          skipped++;
+        } else {
+          answers.add(answer);
+        }
+      }
+    } else if (rawAnswers != null) {
+      skipped++;
+    }
+    DigQuestion? pending;
+    if (json['pendingQuestion'] != null) {
+      try {
+        final rawPending = json['pendingQuestion'];
+        if (rawPending is Map) {
+          pending = DigQuestion.fromJson(Map<String, dynamic>.from(rawPending));
+        } else {
+          skipped++;
+        }
+      } catch (_) {
+        skipped++;
+      }
+    }
+    return (
+      session: DigSession(
+        id: id,
+        startedAt:
+            DateTime.tryParse(
+              json['startedAt'] is String ? json['startedAt'] as String : '',
+            ) ??
+            DateTime.now(),
+        answers: answers,
+        pendingQuestion: pending,
+        finished: json['finished'] == true,
+        viewpoint: DigViewpointX.fromStorage(
+          json['viewpoint'] is String ? json['viewpoint'] as String : null,
+        ),
+        contrarianAsked: json['contrarianAsked'] == true,
+        guidedOpening: json['guidedOpening'] == true,
+        replacedPositions: switch (json['replacedPositions']) {
+          final List<dynamic> positions => positions.whereType<int>().toSet(),
+          _ => null,
+        },
+        reviewDraft: MemoDraft.fromJson(json['reviewDraft']),
+        reviewOpen: json['reviewOpen'] == true,
+      ),
+      skipped: skipped,
+    );
+  }
 }
 
 /// アイデアのコンセプトと、それに紐づくコアピラー3つ（v0.6.0）。
@@ -511,13 +616,149 @@ class Idea {
             ? ConceptSet.fromJson(j['conceptSet'] as Map<String, dynamic>)
             : null,
       );
+
+  /// 壊れた回答や企画メモだけを飛ばしてアイデアを読む。
+  /// IDが無いときだけアイデア全体を捨てる。
+  static ({Idea? idea, int skipped}) decodeLenient(Object? raw) {
+    if (raw is! Map) return (idea: null, skipped: 1);
+    final json = Map<String, dynamic>.from(raw);
+    final id = json['id'];
+    if (id is! String || id.isEmpty) return (idea: null, skipped: 1);
+    var skipped = 0;
+    String text(Object? value) {
+      if (value == null) return '';
+      if (value is String) return value;
+      skipped++;
+      return '';
+    }
+
+    final sessions = <DigSession>[];
+    final rawSessions = json['sessions'];
+    if (rawSessions is List) {
+      for (final item in rawSessions) {
+        final decoded = DigSession.decodeLenient(item);
+        if (decoded.session == null) {
+          skipped++;
+        } else {
+          sessions.add(decoded.session!);
+          skipped += decoded.skipped;
+        }
+      }
+    } else if (rawSessions != null) {
+      skipped++;
+    }
+
+    final memos = <PlanMemo>[];
+    final rawMemos = json['memos'];
+    if (rawMemos is List) {
+      for (final item in rawMemos) {
+        final memo = PlanMemo.tryDecode(item);
+        if (memo == null) {
+          skipped++;
+        } else {
+          memos.add(memo);
+        }
+      }
+    } else if (rawMemos != null) {
+      skipped++;
+    }
+
+    ConceptSet? concept;
+    if (json['conceptSet'] != null) {
+      try {
+        final rawConcept = json['conceptSet'];
+        if (rawConcept is Map) {
+          concept = ConceptSet.fromJson(Map<String, dynamic>.from(rawConcept));
+        } else {
+          skipped++;
+        }
+      } catch (_) {
+        skipped++;
+      }
+    }
+
+    return (
+      idea: Idea(
+        id: id,
+        title: text(json['title']),
+        note: text(json['note']),
+        createdAt:
+            DateTime.tryParse(
+              json['createdAt'] is String ? json['createdAt'] as String : '',
+            ) ??
+            DateTime.now(),
+        sessions: sessions,
+        memos: memos,
+        archived: json['archived'] == true,
+        conceptSet: concept,
+      ),
+      skipped: skipped,
+    );
+  }
+}
+
+/// 退避データ全体の読み取り結果。
+class IdeaListDecode {
+  final List<Idea> ideas;
+  final int skipped;
+
+  /// JSONとしてアイデアの一覧だったか。壊れた文字列は false。
+  final bool readable;
+
+  const IdeaListDecode({
+    required this.ideas,
+    required this.skipped,
+    required this.readable,
+  });
+}
+
+IdeaListDecode decodeIdeaListJson(String raw) {
+  try {
+    final records = jsonDecode(raw);
+    if (records is! List) {
+      return const IdeaListDecode(ideas: [], skipped: 1, readable: false);
+    }
+    var skipped = 0;
+    final ideas = <Idea>[];
+    for (final record in records) {
+      final decoded = Idea.decodeLenient(record);
+      if (decoded.idea == null) {
+        skipped++;
+      } else {
+        ideas.add(decoded.idea!);
+        skipped += decoded.skipped;
+      }
+    }
+    return IdeaListDecode(ideas: ideas, skipped: skipped, readable: true);
+  } catch (_) {
+    return const IdeaListDecode(ideas: [], skipped: 1, readable: false);
+  }
 }
 
 /// 成長段階の判定（純ロジック）。
+/// 空の企画メモだけでは「実」にしない。何を作るかなどが1つでも埋まってから。
 GrowthStage stageFor(Idea idea) {
-  if (idea.memos.isNotEmpty) return GrowthStage.fruit;
+  if (idea.memos.any((memo) => memo.hasConfirmedDetails)) {
+    return GrowthStage.fruit;
+  }
   if (idea.totalAnswers > 0) return GrowthStage.sprout;
   return GrowthStage.seed;
+}
+
+/// 一覧の並べ替えに使う、最後に手を入れた時刻。
+DateTime ideaLastActivity(Idea idea) {
+  var latest = idea.createdAt;
+  for (final session in idea.sessions) {
+    if (session.startedAt.isAfter(latest)) latest = session.startedAt;
+  }
+  for (final memo in idea.memos) {
+    if (memo.createdAt.isAfter(latest)) latest = memo.createdAt;
+  }
+  final concept = idea.conceptSet;
+  if (concept != null && concept.updatedAt.isAfter(latest)) {
+    latest = concept.updatedAt;
+  }
+  return latest;
 }
 
 /// 読み上げ用の成長ラベル（K6）。段階名と成長度を言葉で返す。
@@ -526,9 +767,10 @@ String growthSemanticsLabel(GrowthStage stage, double value) =>
 
 /// 成長バー用の値 0.0–1.0（純ロジック）。％表示はしない前提の内部値。
 double growthValueFor(Idea idea) {
-  if (idea.memos.isNotEmpty) {
-    // メモが積まれるほど満ちる（3版で満杯）。
-    return 0.7 + 0.3 * (math.min(idea.memos.length, 3) / 3);
+  final confirmed = idea.memos.where((memo) => memo.hasConfirmedDetails).length;
+  if (confirmed > 0) {
+    // 決まったメモが積まれるほど満ちる（3版で満杯）。
+    return 0.7 + 0.3 * (math.min(confirmed, 3) / 3);
   }
   if (idea.totalAnswers > 0) {
     // 回答5件で芽の上限 0.65。

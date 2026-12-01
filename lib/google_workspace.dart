@@ -8,6 +8,7 @@ import 'dart:math';
 
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'google_workspace_config.dart';
 import 'models.dart';
@@ -314,6 +315,28 @@ class GoogleWorkspaceService {
       uri.scheme == 'https' &&
       uri.userInfo.isEmpty &&
       _allowedExternalHosts.contains(uri.host.toLowerCase());
+
+  static Future<bool> _launchExternal(Uri uri) =>
+      launchUrl(uri, mode: LaunchMode.externalApplication);
+
+  /// 開けたときは null。開けないときは利用者向けの一文を返す。
+  static Future<String?> openExternalDocument(
+    Uri uri, {
+    Future<bool> Function(Uri uri)? launch,
+  }) async {
+    if (!isAllowedExternalUrl(uri)) {
+      return '安全に開けないURLのため、表示を中止しました。';
+    }
+    try {
+      final opened = await (launch ?? _launchExternal)(uri);
+      if (!opened) {
+        return 'ドキュメントを開けませんでした。端末のブラウザで開けるか確認してください。';
+      }
+      return null;
+    } catch (_) {
+      return 'ドキュメントを開けませんでした。端末のブラウザで開けるか確認してください。';
+    }
+  }
   final GoogleWorkspaceConfig config;
   final GoogleAccountGateway? _gatewayOverride;
   final GoogleDriveUploader _uploader;

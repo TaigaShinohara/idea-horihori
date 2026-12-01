@@ -7,6 +7,7 @@ import '../widgets/glass.dart';
 import 'archive_screen.dart';
 import 'detail_screen.dart';
 import 'dig_screen.dart';
+import 'recovery_screen.dart';
 import 'settings_screen.dart';
 
 /// S1 ストック一覧（ホーム）。出すのはタイトル＋成長アイコン＋成長バーだけ。
@@ -162,9 +163,8 @@ class HomeScreen extends StatelessWidget {
                         const SizedBox(height: 16),
                         _RecoveryNoticeBanner(
                           notice: notice,
-                          onDismiss: store.ideasWritable
-                              ? store.dismissRecoveryNotice
-                              : null,
+                          onRestore: _restoreAction(context),
+                          onDismiss: _dismissAction(),
                         ),
                       ],
                     ],
@@ -182,9 +182,8 @@ class HomeScreen extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: _RecoveryNoticeBanner(
                       notice: recovery,
-                      onDismiss: store.ideasWritable
-                          ? store.dismissRecoveryNotice
-                          : null,
+                      onRestore: _restoreAction(context),
+                      onDismiss: _dismissAction(),
                     ),
                   );
                 }
@@ -213,6 +212,21 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  VoidCallback? _restoreAction(BuildContext context) {
+    if (!store.recoveryPending || !store.ideasWritable) return null;
+    return () {
+      Navigator.push<void>(
+        context,
+        MaterialPageRoute(builder: (_) => RecoveryScreen(store: store)),
+      );
+    };
+  }
+
+  VoidCallback? _dismissAction() {
+    if (store.recoveryPending || !store.ideasWritable) return null;
+    return store.dismissRecoveryNotice;
+  }
+
   Future<void> _showQuickAdd(BuildContext context) async {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     await showModalBottomSheet<void>(
@@ -227,7 +241,12 @@ class HomeScreen extends StatelessWidget {
 class _RecoveryNoticeBanner extends StatelessWidget {
   final String notice;
   final VoidCallback? onDismiss;
-  const _RecoveryNoticeBanner({required this.notice, this.onDismiss});
+  final VoidCallback? onRestore;
+  const _RecoveryNoticeBanner({
+    required this.notice,
+    this.onDismiss,
+    this.onRestore,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -243,9 +262,19 @@ class _RecoveryNoticeBanner extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              notice,
-              style: const TextStyle(fontSize: 13, height: 1.5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  notice,
+                  style: const TextStyle(fontSize: 13, height: 1.5),
+                ),
+                if (onRestore != null)
+                  TextButton(
+                    onPressed: onRestore,
+                    child: const Text('退避した内容を戻す'),
+                  ),
+              ],
             ),
           ),
           if (onDismiss != null)

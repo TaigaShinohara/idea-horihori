@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -59,6 +60,11 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _gChecked = false;
   GoogleAccountInfo? _gAccount;
   String? _gMessage;
+
+  bool get _iosGooglePreparing =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.iOS &&
+      _google.config.iosClientId.isEmpty;
 
   Future<void> _refreshGoogleAccount() async {
     final account = await _google.currentAccount();
@@ -706,7 +712,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                       style:
                           TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
-                  if (!_google.isConfigured)
+                  if (_iosGooglePreparing)
+                    Text(
+                      'この機能は準備中です。iPhoneからGoogleドキュメントへ送るためのクライアントIDが、まだこのビルドに入っていません。',
+                      style: TextStyle(fontSize: 13, color: muted, height: 1.6),
+                    )
+                  else if (!_google.isConfigured)
                     Text(
                       '未設定（セットアップ待ち）です。Google Cloud 側の設定が完了したビルドで有効になります。有効になると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。',
                       style: TextStyle(fontSize: 13, color: muted, height: 1.6),
@@ -721,7 +732,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       'サインインすると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。アクセスは、このアプリが作ったファイルだけ（drive.file）に限られます。',
                       style: TextStyle(fontSize: 13, height: 1.6),
                     ),
-                  if (_google.isConfigured) ...[
+                  if (_google.isConfigured && !_iosGooglePreparing) ...[
                     const SizedBox(height: 12),
                     if (_gAccount != null)
                       OutlinedButton(

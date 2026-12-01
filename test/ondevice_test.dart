@@ -756,5 +756,39 @@ void main() {
       expect(platform.lastCreateConfig?.responseFormat, ResponseFormat.json);
       expect(platform.lastCreateConfig?.schema, Prompts.nameCandidatesSchema);
     });
+
+    test('トークン計測が終わるまで生成を始めない', () async {
+      final platform = _SlowCountPlatform();
+      FlutterDeviceAiPlatform.instance = platform;
+      final client = FlutterOnDeviceClient(
+        countTimeout: const Duration(milliseconds: 20),
+      );
+
+      await client.generate('短い質問');
+
+      expect(platform.countFinished, isTrue);
+      expect(platform.overlapped, isFalse);
+    });
   });
+}
+
+class _SlowCountPlatform extends FakeOnDeviceAiPlatform {
+  var counting = false;
+  var countFinished = false;
+  var overlapped = false;
+
+  @override
+  Future<int> sessionCountTokens(String sessionId, {String? text}) async {
+    counting = true;
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    counting = false;
+    countFinished = true;
+    return 12;
+  }
+
+  @override
+  Future<void> sessionAddQuery(String sessionId, String text) async {
+    if (counting || !countFinished) overlapped = true;
+    return super.sessionAddQuery(sessionId, text);
+  }
 }

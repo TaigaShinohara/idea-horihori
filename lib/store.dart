@@ -48,6 +48,19 @@ class StoreFailure implements Exception {
   final String message;
 }
 
+/// 退避データから一覧へ戻した結果。
+class IdeaRestoreOutcome {
+  final int addedIdeas;
+  final int addedPieces;
+  final int skippedPieces;
+
+  const IdeaRestoreOutcome({
+    required this.addedIdeas,
+    required this.addedPieces,
+    required this.skippedPieces,
+  });
+}
+
 class IdeaStore extends ChangeNotifier {
   static const Duration onDeviceCacheTtl = Duration(minutes: 2);
   static const Duration onDeviceAvailableCacheTtl = Duration(minutes: 5);
@@ -90,15 +103,26 @@ class IdeaStore extends ChangeNotifier {
 
   String? keyStorageError;
   String? ideasRecoveryNotice;
+
+  /// 退避した原文から戻すまで、復旧の案内を消さない。
+  bool recoveryPending = false;
   bool _ideasWritable = true;
   bool get ideasWritable => _ideasWritable;
+  bool _onDeviceStatusPersisted = false;
+  Future<void> _onDeviceStatusWrite = Future<void>.value();
   OnDeviceCheck? _cachedOnDeviceStatus;
   DateTime? _cachedOnDeviceStatusAt;
   OnDeviceCheck? get cachedOnDeviceStatus {
     final cached = _cachedOnDeviceStatus;
     final at = _cachedOnDeviceStatusAt;
     if (cached == null || at == null) return null;
-    final ttl = cached.status == OnDeviceStatus.available
+    final persistedSkip =
+        _onDeviceStatusPersisted &&
+        (cached.status == OnDeviceStatus.unavailable ||
+            cached.status == OnDeviceStatus.needsDownload);
+    final ttl = persistedSkip
+        ? onDeviceUnavailablePersistTtl
+        : cached.status == OnDeviceStatus.available
         ? onDeviceAvailableCacheTtl
         : onDeviceCacheTtl;
     if (_now().difference(at) >= ttl) {
@@ -106,6 +130,9 @@ class IdeaStore extends ChangeNotifier {
     }
     return cached;
   }
+
+  /// 使えない、または未ダウンロードの端末記憶を次の起動まで残す期間。
+  static const Duration onDeviceUnavailablePersistTtl = Duration(days: 30);
 
   final _cloudChanges = ChangeNotifier();
   int _cloudRevision = 0;
@@ -169,6 +196,7 @@ class IdeaStore extends ChangeNotifier {
     keyGuideShown = prefs.get(AppConfig.prefsKeyGuideShownKey) == true;
     final style = prefs.get(AppConfig.prefsDigStyleKey);
     digStyle = DigStyleX.fromStorage(style is String ? style : null);
+    _loadPersistedOnDeviceStatus(prefs);
     await _loadIdeas(prefs);
     await _removeLegacyChatGptCredentials(prefs);
     await chatGpt?.restore();
@@ -241,44 +269,200 @@ class IdeaStore extends ChangeNotifier {
     _checkWrite(await prefs.remove(AppConfig.prefsApiKeyKey));
   }
 
+  static const _recoveryNotice =
+      '読み込めないアイデアデータを端末内に退避しました。戻すまでこの案内は残ります。';
+
   Future<void> _loadIdeas(SharedPreferences prefs) async {
     ideas = [];
     ideasRecoveryNotice = null;
+    recoveryPending =
+        prefs.getBool(AppConfig.prefsIdeasRecoveryPendingKey) == true;
     _ideasWritable = true;
     final raw = prefs.get(AppConfig.prefsIdeasKey);
-    if (raw == null || raw == '') return;
-    var damaged = 0;
-    try {
-      final records = jsonDecode(raw as String) as List;
-      for (final record in records) {
-        try {
-          ideas.add(Idea.fromJson(record as Map<String, dynamic>));
-        } catch (_) {
-          damaged++;
-        }
-      }
-    } catch (_) {
-      damaged++;
+    if (raw == null || raw == '') {
+      if (recoveryPending) ideasRecoveryNotice = _recoveryNotice;
+      return;
     }
-    if (damaged == 0) return;
+    final decoded = raw is String
+        ? decodeIdeaListJson(raw)
+        : const IdeaListDecode(ideas: [], skipped: 1, readable: false);
+    ideas = List<Idea>.of(decoded.ideas);
+    if (decoded.skipped == 0) {
+      if (recoveryPending) ideasRecoveryNotice = _recoveryNotice;
+      return;
+    }
     try {
       final original = raw is String ? raw : jsonEncode(raw);
       final backup = prefs.get(AppConfig.prefsIdeasBackupKey);
-      final alreadySaved = backup == original || prefs.getKeys().any(
-        (key) => key.startsWith('${AppConfig.prefsIdeasBackupKey}_') &&
-            prefs.get(key) == original,
-      );
+      final alreadySaved =
+          backup == original ||
+          prefs.getKeys().any(
+            (key) =>
+                key.startsWith('${AppConfig.prefsIdeasBackupKey}_') &&
+                prefs.get(key) == original,
+          );
       if (!alreadySaved) {
         final key = backup == null
             ? AppConfig.prefsIdeasBackupKey
             : '${AppConfig.prefsIdeasBackupKey}_${DateTime.now().microsecondsSinceEpoch}';
         _checkWrite(await prefs.setString(key, original));
       }
-      ideasRecoveryNotice = '読み込めないアイデアデータを端末内に退避しました。';
+      recoveryPending = true;
+      _checkWrite(
+        await prefs.setBool(AppConfig.prefsIdeasRecoveryPendingKey, true),
+      );
+      ideasRecoveryNotice = _recoveryNotice;
     } catch (_) {
       _ideasWritable = false;
       ideasRecoveryNotice = '元データを保護するため、現在は変更を保存できません。';
     }
+  }
+
+  /// 退避した原文から、読めるアイデア・回答・企画メモだけを今の一覧へ足す。
+  /// 今あるデータと退避した原文は消さない。読めない原文なら案内も残す。
+  Future<IdeaRestoreOutcome> restoreIdeasFromBackup() => _changeIdeas(() async {
+    if (!_ideasWritable) {
+      throw StoreFailure(ideasRecoveryNotice ?? '現在は変更を保存できません。');
+    }
+    final prefs = await _prefs();
+    final keys =
+        prefs
+            .getKeys()
+            .where(
+              (key) =>
+                  key == AppConfig.prefsIdeasBackupKey ||
+                  key.startsWith('${AppConfig.prefsIdeasBackupKey}_'),
+            )
+            .toList()
+          ..sort();
+    if (keys.isEmpty) {
+      throw const StoreFailure(
+        '退避したデータが見つかりません。今の一覧はそのままです。',
+      );
+    }
+    final decoded = <IdeaListDecode>[];
+    for (final key in keys) {
+      final raw = prefs.getString(key);
+      if (raw == null) continue;
+      decoded.add(decodeIdeaListJson(raw));
+    }
+    if (decoded.isEmpty || decoded.every((item) => !item.readable)) {
+      throw const StoreFailure(
+        '退避したデータを読めませんでした。元の退避はそのまま残しています。',
+      );
+    }
+    final beforeIds = ideas.map((idea) => idea.id).toSet();
+    final snapshot = ideas.map((idea) => Idea.fromJson(idea.toJson())).toList();
+    var addedIdeas = 0;
+    var addedPieces = 0;
+    var skipped = 0;
+    for (final item in decoded) {
+      skipped += item.skipped;
+      for (final incoming in item.ideas) {
+        final existed = beforeIds.contains(incoming.id);
+        addedPieces += _mergeRecoveredIdea(incoming);
+        if (!existed) {
+          addedIdeas++;
+          beforeIds.add(incoming.id);
+        }
+      }
+    }
+    try {
+      await _saveIdeas();
+    } catch (_) {
+      ideas
+        ..clear()
+        ..addAll(snapshot);
+      rethrow;
+    }
+    try {
+      _checkWrite(
+        await prefs.setBool(AppConfig.prefsIdeasRecoveryPendingKey, false),
+      );
+    } catch (_) {
+      rethrow;
+    }
+    recoveryPending = false;
+    ideasRecoveryNotice = null;
+    notifyListeners();
+    return IdeaRestoreOutcome(
+      addedIdeas: addedIdeas,
+      addedPieces: addedPieces,
+      skippedPieces: skipped,
+    );
+  });
+
+  int _mergeRecoveredIdea(Idea incoming) {
+    final index = ideas.indexWhere((idea) => idea.id == incoming.id);
+    if (index < 0) {
+      ideas.add(incoming);
+      return incoming.sessions.length + incoming.memos.length + 1;
+    }
+    final current = ideas[index];
+    var added = 0;
+    if (current.title.trim().isEmpty && incoming.title.trim().isNotEmpty) {
+      current.title = incoming.title;
+      added++;
+    }
+    if (current.note.trim().isEmpty && incoming.note.trim().isNotEmpty) {
+      current.note = incoming.note;
+      added++;
+    }
+    if (current.conceptSet == null && incoming.conceptSet != null) {
+      current.conceptSet = incoming.conceptSet;
+      added++;
+    }
+    for (final session in incoming.sessions) {
+      DigSession? existing;
+      for (final candidate in current.sessions) {
+        if (candidate.id == session.id) {
+          existing = candidate;
+          break;
+        }
+      }
+      if (existing == null) {
+        current.sessions.add(session);
+        added++;
+        continue;
+      }
+      for (final answer in session.answers) {
+        final duplicate = existing.answers.any(
+          (currentAnswer) =>
+              currentAnswer.questionId == answer.questionId &&
+              currentAnswer.answer == answer.answer,
+        );
+        if (duplicate) continue;
+        existing.answers.add(answer);
+        added++;
+      }
+      if (!existing.finished &&
+          existing.pendingQuestion == null &&
+          session.pendingQuestion != null) {
+        existing.pendingQuestion = session.pendingQuestion;
+        added++;
+      }
+      if (existing.reviewDraft == null && session.reviewDraft != null) {
+        existing.reviewDraft = session.reviewDraft;
+        existing.reviewOpen = session.reviewOpen;
+        added++;
+      }
+    }
+    for (final memo in incoming.memos) {
+      final duplicate = current.memos.any(
+        (currentMemo) =>
+            currentMemo.version == memo.version &&
+            currentMemo.createdAt == memo.createdAt &&
+            currentMemo.what == memo.what &&
+            currentMemo.who == memo.who &&
+            currentMemo.why == memo.why &&
+            currentMemo.how == memo.how &&
+            currentMemo.nextStep == memo.nextStep,
+      );
+      if (duplicate) continue;
+      current.memos.add(memo);
+      added++;
+    }
+    return added;
   }
 
   Future<void> _saveIdeas() async {
@@ -305,12 +489,16 @@ class IdeaStore extends ChangeNotifier {
   }
 
   List<Idea> get visibleIdeas =>
-      ideas.where((i) => !i.archived).toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      ideas.where((i) => !i.archived).toList()..sort(_byRecentActivity);
 
   List<Idea> get archivedIdeas =>
-      ideas.where((i) => i.archived).toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      ideas.where((i) => i.archived).toList()..sort(_byRecentActivity);
+
+  static int _byRecentActivity(Idea a, Idea b) {
+    final byActivity = ideaLastActivity(b).compareTo(ideaLastActivity(a));
+    if (byActivity != 0) return byActivity;
+    return b.createdAt.compareTo(a.createdAt);
+  }
 
   /// リモート（Gemini）を使える設定かどうか。
   bool get hasRemoteKey => apiKey.isNotEmpty;
@@ -405,15 +593,17 @@ class IdeaStore extends ChangeNotifier {
         draft.memo.input?.answerCount != session.answers.length) {
       throw const StoreFailure('深掘りの記録が更新されました。');
     }
-    final memo = draft.memo.copyWith(
-      what: edited.what.trim(),
-      who: edited.who.trim(),
-      why: edited.why.trim(),
-      how: edited.how.trim(),
-      nextStep: edited.nextStep.trim(),
-      openQuestions: edited.openQuestions?.trim() ?? '',
-      createdAt: _now(),
-      version: idea.memos.length + 1,
+    final memo = withSavedFitness(
+      draft.memo.copyWith(
+        what: edited.what.trim(),
+        who: edited.who.trim(),
+        why: edited.why.trim(),
+        how: edited.how.trim(),
+        nextStep: edited.nextStep.trim(),
+        openQuestions: edited.openQuestions?.trim() ?? '',
+        createdAt: _now(),
+        version: idea.memos.length + 1,
+      ),
     );
     if (!memo.canConfirm(idea)) {
       throw const StoreFailure('保存する内容を入力してください。');
@@ -437,6 +627,23 @@ class IdeaStore extends ChangeNotifier {
     }
     notifyListeners();
     return memo;
+  });
+
+  /// 取り消した生成が残した下書きだけを外す。別の版は触らない。
+  Future<void> discardMemoDraft({
+    required String ideaId,
+    required String sessionId,
+    required String revision,
+  }) => _changeIdeas(() async {
+    final (_, session) = _digSession(ideaId, sessionId);
+    final draft = session.reviewDraft;
+    if (session.finished || draft == null || draft.revision != revision) {
+      return;
+    }
+    session.reviewDraft = null;
+    session.reviewOpen = false;
+    await _saveIdeas();
+    notifyListeners();
   });
 
   Future<void> archiveIdea(Idea idea) => _setArchived(idea, true);
@@ -475,32 +682,99 @@ class IdeaStore extends ChangeNotifier {
     notifyListeners();
   });
 
-  /// R-06: 復旧通知を閉じる。元データ保護中（ideasWritable == false）は閉じられない。
+  /// 復旧の案内を閉じる。戻す操作が残っているあいだは閉じられない。
   bool dismissRecoveryNotice() {
-    if (!_ideasWritable || ideasRecoveryNotice == null) return false;
+    if (!_ideasWritable || ideasRecoveryNotice == null || recoveryPending) {
+      return false;
+    }
     ideasRecoveryNotice = null;
     notifyListeners();
     return true;
   }
 
-  /// R-04: 端末AI診断結果のメモリ内キャッシュを更新する。
+  /// 端末AI診断結果のキャッシュを更新する。
+  /// 使えない端末と未ダウンロードは、次の起動でも覚えている。
   void updateOnDeviceStatusCache(OnDeviceCheck status) {
     final changed =
         _cachedOnDeviceStatus?.status != status.status ||
         _cachedOnDeviceStatus?.message != status.message;
     _cachedOnDeviceStatus = status;
     _cachedOnDeviceStatusAt = _now();
+    _onDeviceStatusPersisted = false;
+    _onDeviceStatusWrite = _persistOnDeviceStatus(status);
     if (changed) notifyListeners();
   }
 
+  /// 端末AIの記憶の書き込みが終わるまで待つ（テスト用）。
+  Future<void> flushOnDeviceStatusCache() => _onDeviceStatusWrite;
+
   /// R-04: 端末AI診断結果のキャッシュをクリアする。
   void clearOnDeviceStatusCache() {
-    if (_cachedOnDeviceStatus == null && _cachedOnDeviceStatusAt == null) {
-      return;
-    }
+    final hadMemory =
+        _cachedOnDeviceStatus != null || _cachedOnDeviceStatusAt != null;
     _cachedOnDeviceStatus = null;
     _cachedOnDeviceStatusAt = null;
-    notifyListeners();
+    _onDeviceStatusPersisted = false;
+    _onDeviceStatusWrite = _removePersistedOnDeviceStatus();
+    if (hadMemory) notifyListeners();
+  }
+
+  void _loadPersistedOnDeviceStatus(SharedPreferences prefs) {
+    final raw = prefs.getString(AppConfig.prefsOnDeviceStatusKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final json = jsonDecode(raw);
+      if (json is! Map) return;
+      final name = json['status'];
+      OnDeviceStatus? status;
+      for (final candidate in OnDeviceStatus.values) {
+        if (candidate.name == name) status = candidate;
+      }
+      if (status != OnDeviceStatus.unavailable &&
+          status != OnDeviceStatus.needsDownload) {
+        return;
+      }
+      final at = DateTime.tryParse(
+        json['at'] is String ? json['at'] as String : '',
+      );
+      if (at == null) return;
+      _cachedOnDeviceStatus = OnDeviceCheck(
+        status!,
+        json['message'] is String ? json['message'] as String : '',
+      );
+      _cachedOnDeviceStatusAt = at;
+      _onDeviceStatusPersisted = true;
+    } catch (_) {
+      // 壊れた記憶は無視し、次回の診断に任せる。
+    }
+  }
+
+  Future<void> _persistOnDeviceStatus(OnDeviceCheck status) async {
+    try {
+      final prefs = await _prefs();
+      final keep =
+          status.status == OnDeviceStatus.unavailable ||
+          status.status == OnDeviceStatus.needsDownload;
+      if (!keep) {
+        await prefs.remove(AppConfig.prefsOnDeviceStatusKey);
+        return;
+      }
+      final saved = jsonEncode({
+        'status': status.status.name,
+        'message': status.message,
+        'at': (_cachedOnDeviceStatusAt ?? _now()).toIso8601String(),
+      });
+      await prefs.setString(AppConfig.prefsOnDeviceStatusKey, saved);
+    } catch (_) {
+      // 記憶できなくても、今回の起動中のキャッシュは残す。
+    }
+  }
+
+  Future<void> _removePersistedOnDeviceStatus() async {
+    try {
+      final prefs = await _prefs();
+      await prefs.remove(AppConfig.prefsOnDeviceStatusKey);
+    } catch (_) {}
   }
 
   /// K3: 初回案内を表示済みにし、以後は再表示しない。

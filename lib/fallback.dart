@@ -234,11 +234,25 @@ class LocalMemoBuilder {
       }
     }
     if (reviewDraft) {
-      return ReviewDraftGrounding.fromAnswers(
+      for (var index = answers.length - 1; index >= 0; index--) {
+        final entry = answers[index];
+        if (entry.substantiveAnswer.isEmpty) continue;
+        final field = switch (entry.axis) {
+          'audience' || 'who' => 'who',
+          'scene' || 'what' => 'what',
+          'obstacle' || 'why' => 'why',
+          'approach' || 'how' => 'how',
+          _ => null,
+        };
+        if (field == null) continue;
+        selection.putIfAbsent(field, () => 'a${index + 1}');
+      }
+      final grounded = ReviewDraftGrounding.fromAnswers(
         answers,
         budget: Prompts.standardBudget,
         note: note,
       ).build(version: version, now: now, selection: selection);
+      return withSavedFitness(grounded);
     }
 
     String slot(String id) => slots[id] ?? '';

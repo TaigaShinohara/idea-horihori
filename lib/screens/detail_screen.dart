@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
-
 import '../ai_backend.dart';
 import '../google_workspace.dart';
 import '../models.dart';
@@ -222,7 +220,11 @@ class _DetailScreenState extends State<DetailScreen> {
                     }
                     return;
                   }
-                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  final problem =
+                      await GoogleWorkspaceService.openExternalDocument(uri);
+                  if (problem != null && mounted) {
+                    messenger.showSnackBar(SnackBar(content: Text(problem)));
+                  }
                 },
                 child: const Text('開く'),
               ),
