@@ -88,6 +88,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.store.addListener(_onStoreChanged);
     _initBackend();
     _session =
         idea.resumableSession ??
@@ -112,8 +113,20 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       };
   }
 
+  void _onStoreChanged() {
+    if (!mounted || _leaving || !_reviewing) return;
+    setState(() {
+      _failure = null;
+      _retrySummary = false;
+      _saving = false;
+      _summarizing = false;
+      _reviewEdit ??= _session.reviewDraft?.memo;
+    });
+  }
+
   @override
   void dispose() {
+    widget.store.removeListener(_onStoreChanged);
     WidgetsBinding.instance.removeObserver(this);
     _backend.dispose();
     _freeCtrl.dispose();
@@ -528,12 +541,31 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
         draft: draft,
         reviewOpen: true,
       );
-      if (!mounted || !_current(request)) return;
+      if (!_current(request)) {
+        try {
+          await widget.store.discardMemoDraft(
+            ideaId: idea.id,
+            sessionId: _session.id,
+            revision: draft.revision,
+          );
+        } catch (_) {
+          // すでに別の下書きへ置き換わっているときは、その版を残す。
+        }
+        _unsavedDraft = null;
+        if (mounted) setState(() {});
+        return;
+      }
       _unsavedDraft = null;
       _reviewEdit = draft.memo;
+      if (mounted) {
+        setState(() {
+          _failure = null;
+          _retrySummary = false;
+        });
+      }
       final failureMessage =
           _backend.lastChatGptError?.message ?? _backend.lastRemoteError?.message;
-      if (failureMessage != null) {
+      if (failureMessage != null && mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(failureMessage)));
       }
@@ -664,6 +696,15 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   }
 
   void _retry() {
+    if (_reviewing) {
+      setState(() {
+        _failure = null;
+        _retrySummary = false;
+        _saving = false;
+        _summarizing = false;
+      });
+      return;
+    }
     if (_retrySummary || _sessionComplete) {
       _summarize();
     } else {

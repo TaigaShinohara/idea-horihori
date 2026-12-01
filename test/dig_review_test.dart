@@ -145,7 +145,9 @@ void main() {
     expect(find.text('手入力と通知を1件試す'), findsOneWidget);
     await tapText(tester, '企画メモを保存');
     expect(idea.memos.single.nextStep, '手入力と通知を1件試す');
-    expect(idea.memos.single.hasFitness, isFalse);
+    expect(idea.memos.single.hasFitness, isTrue);
+    expect(idea.memos.single.ease, inInclusiveRange(1, 3));
+    expect(idea.memos.single.spark, inInclusiveRange(1, 3));
     expect(idea.sessions.single.finished, isTrue);
     expect(idea.sessions.single.reviewDraft, isNull);
   });
@@ -284,4 +286,139 @@ void main() {
     expect(brief, contains('## 未確認のこと\n何枚まで使いやすいか'));
     expect(brief, contains('先に作るものと検証する仮説を本人に確認'));
   });
+
+  testWidgets('中断したまとめは保存せず、再開すると確認画面になる', (tester) async {
+    final store = _GatedStore();
+    await store.load();
+    final idea = await store.addIdea('中断のテスト', '端末内で使う');
+    await tester.pumpWidget(
+      MaterialApp(home: DigScreen(store: store, idea: idea)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '買い物から帰ったとき');
+    await tester.pump();
+    await tester.tap(find.text('答える'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ここまでをまとめる'));
+    await tester.pump();
+    expect(store.ai.gates, isNotEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump();
+    store.ai.gates.first.complete();
+    await tester.pumpAndSettle();
+    expect(idea.resumableSession!.reviewDraft, isNull);
+    expect(find.text('再開する'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.tap(find.text('再開する'));
+    await tester.pump();
+    expect(store.ai.gates.length, 2);
+    store.ai.gates.last.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('企画メモを確認'), findsOneWidget);
+    expect(idea.resumableSession!.reviewDraft, isNotNull);
+    expect(idea.resumableSession!.reviewOpen, isTrue);
+  });
+
+  testWidgets('保存の途中で隠れても、戻ると確認画面になる', (tester) async {
+    final preferences = _FailingPreferences();
+    SharedPreferencesStorePlatform.instance = preferences;
+    final store = _GatedStore();
+    await store.load();
+    final idea = await store.addIdea('中断のテスト', '端末内で使う');
+    await tester.pumpWidget(
+      MaterialApp(home: DigScreen(store: store, idea: idea)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '買い物から帰ったとき');
+    await tester.pump();
+    await tester.tap(find.text('答える'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ここまでをまとめる'));
+    await tester.pump();
+    expect(store.ai.gates, isNotEmpty);
+
+    final held = Completer<bool>();
+    preferences.nextWrite = held;
+    store.ai.gates.first.complete();
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    held.complete(true);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(idea.resumableSession!.reviewDraft, isNotNull);
+    expect(idea.resumableSession!.reviewOpen, isTrue);
+    expect(find.text('企画メモを確認'), findsOneWidget);
+    expect(find.text('生成を中止しました。続きから再開できます。'), findsNothing);
+  });
+
+  testWidgets('定型で続けると、中止した生成は保存せず確認画面になる', (tester) async {
+    final store = _GatedStore();
+    await store.load();
+    final idea = await store.addIdea('定型のテスト', '端末内で使う');
+    await tester.pumpWidget(
+      MaterialApp(home: DigScreen(store: store, idea: idea)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '買い物から帰ったとき');
+    await tester.pump();
+    await tester.tap(find.text('答える'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ここまでをまとめる'));
+    await tester.pump();
+    expect(store.ai.gates, hasLength(1));
+    await tester.tap(find.text('定型で続ける'));
+    await tester.pump();
+    expect(store.ai.gates, hasLength(2));
+    store.ai.gates.last.complete();
+    await tester.pumpAndSettle();
+    store.ai.gates.first.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('企画メモを確認'), findsOneWidget);
+    expect(idea.resumableSession!.reviewDraft, isNotNull);
+    expect(find.text('生成を中止しました。続きから再開できます。'), findsNothing);
+  });
+}
+
+class _GatedBackend extends ResilientBackend {
+  _GatedBackend() : super(null);
+
+  final gates = <Completer<void>>[];
+
+  @override
+  Future<PlanMemo> summarize({
+    required Idea idea,
+    required List<QaEntry> history,
+    required int version,
+    DigStyle style = DigStyle.friend,
+    bool templateOnly = false,
+    bool reviewDraft = false,
+  }) async {
+    onPhase?.call(AiPhase.onDevice);
+    final gate = Completer<void>();
+    gates.add(gate);
+    await gate.future;
+    return super.summarize(
+      idea: idea,
+      history: history,
+      version: version,
+      style: style,
+      templateOnly: templateOnly,
+      reviewDraft: reviewDraft,
+    );
+  }
+}
+
+class _GatedStore extends IdeaStore {
+  _GatedStore() : super(secrets: FakeSecretStore());
+
+  final ai = _GatedBackend();
+
+  @override
+  ResilientBackend backend() => ai;
 }

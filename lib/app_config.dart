@@ -48,6 +48,8 @@ class AppConfig {
   // SharedPreferences keys
   static const String prefsIdeasKey = 'ideas_v1';
   static const String prefsIdeasBackupKey = 'ideas_v1_backup';
+  static const String prefsIdeasRecoveryPendingKey = 'ideas_recovery_pending_v1';
+  static const String prefsOnDeviceStatusKey = 'on_device_status_v1';
   static const String prefsApiKeyKey = 'gemini_api_key';
   static const String secureApiKeyKey = 'gemini_api_key_secure';
   static const String prefsRemoteConsentKey = 'gemini_remote_consent_v1';

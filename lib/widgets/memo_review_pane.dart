@@ -198,7 +198,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                 const SizedBox(height: 8),
               ] else if (!widget.memo.hasReviewContent) ...[
                 Text(
-                  '空欄のままでも、元メモと回答と一緒に保存できます。',
+                  'まだ決まったことがありません。空欄のまま保存しても、成長は「実」にはなりません。元メモと回答は残ります。',
                   style: TextStyle(fontSize: 13, color: muted),
                 ),
                 const SizedBox(height: 8),

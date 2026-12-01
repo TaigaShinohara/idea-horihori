@@ -12,21 +12,27 @@
 #   (downloaded with curl; Java cannot download it directly).
 set -e
 cd "$(dirname "$0")"
-export JAVA_HOME=~/workspace/tools/jdk21
-export ANDROID_HOME=~/workspace/tools/android-sdk
-export GRADLE_USER_HOME=~/workspace/idea-stock/.local/gradle-home
+# 既に環境変数がある場合はそれを使い、無いときだけこの作業マシンのパスを使う。
+export JAVA_HOME="${JAVA_HOME:-$HOME/workspace/tools/jdk21}"
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/workspace/tools/android-sdk}"
+export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/workspace/idea-stock/.local/gradle-home}"
+export FLUTTER_ROOT="${FLUTTER_ROOT:-$HOME/workspace/idea-stock/.local/flutter-sdk}"
+export HORIHORI_TOOLS_DIR="${HORIHORI_TOOLS_DIR:-$HOME/workspace/tools}"
 export HORIHORI_LOCAL_MIRROR=1
-export JAVA_TOOL_OPTIONS="-Djava.net.preferIPv4Stack=true"
-export GRADLE_OPTS="-Xmx1024m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
+case "${JAVA_TOOL_OPTIONS:-}" in
+  *preferIPv4Stack*) ;;
+  *) export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Djava.net.preferIPv4Stack=true" ;;
+esac
+export GRADLE_OPTS="${GRADLE_OPTS:--Xmx1024m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true}"
 # v0.1.1: use the project-local Flutter SDK copy (.local/flutter-sdk).
 # The shared SDK's flutter_tools included-build lock
 # (packages/flutter_tools/gradle/.gradle/buildOutputCleanup) is held by
 # other projects' Gradle daemons on this VM and release builds timed out
 # waiting for it. android/local.properties flutter.sdk points at the copy.
-export PATH=~/workspace/idea-stock/.local/flutter-sdk/bin:$JAVA_HOME/bin:$PATH
+export PATH="$FLUTTER_ROOT/bin:$JAVA_HOME/bin:$PATH"
 # start mirrors if not listening
 if ! curl -s -o /dev/null --max-time 3 http://127.0.0.1:18080/central/org/jetbrains/kotlin/kotlin-stdlib/2.4.0/kotlin-stdlib-2.4.0.pom; then
-  (cd ~/workspace/tools && nohup python3 mirror.py > /tmp/mirror.log 2>&1 &)
+  (cd "$HORIHORI_TOOLS_DIR" && nohup python3 mirror.py > /tmp/mirror.log 2>&1 &)
   sleep 1
 fi
 if ! curl -s -o /dev/null --max-time 3 http://127.0.0.1:18081/flutterio/; then
@@ -59,7 +65,35 @@ if defs:
     print('-Pdart-defines=' + ','.join(defs))
 ")
   [ -n "$DD" ] && DD_ARGS=("$DD")
+  # iPhoneの戻りURLは、渡されたクライアントIDから決まった形に直すだけ。
+  # 値が無ければファイルを作らず、設定画面は「準備中」のまま。
+  python3 - <<'PY'
+import re
+from pathlib import Path
+ios_id = ""
+reversed_id = ""
+for line in Path(".local/dart-defines.env").read_text(encoding="utf-8").splitlines():
+    line = line.strip()
+    if not line or line.startswith("#") or "=" not in line:
+        continue
+    key, value = line.split("=", 1)
+    key = key.strip()
+    value = value.strip()
+    if key == "GOOGLE_IOS_CLIENT_ID":
+        ios_id = value
+    elif key == "GOOGLE_REVERSED_CLIENT_ID":
+        reversed_id = value
+if not reversed_id and ios_id:
+    match = re.fullmatch(r"([0-9]+-[0-9A-Za-z_-]+)\.apps\.googleusercontent\.com", ios_id)
+    if match:
+        reversed_id = "com.googleusercontent.apps." + match.group(1)
+out = Path(".local/ios-google.xcconfig")
+if reversed_id and re.fullmatch(r"com\.googleusercontent\.apps\.[0-9A-Za-z._-]+", reversed_id):
+    out.write_text(f"GOOGLE_REVERSED_CLIENT_ID={reversed_id}\n", encoding="utf-8")
+elif out.exists():
+    out.unlink()
+PY
 fi
 # Build serialization rule (user decision 2026-11-23, revised): at most 2
 # builds VM-wide, via the shared semaphore wrapper.
-cd android && exec ~/workspace/tools/with-build-lock.sh "$G" assembleRelease --max-workers=1 "${DD_ARGS[@]}" "$@"
+cd android && exec "$HORIHORI_TOOLS_DIR/with-build-lock.sh" "$G" assembleRelease --max-workers=1 "${DD_ARGS[@]}" "$@"

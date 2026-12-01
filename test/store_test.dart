@@ -160,18 +160,17 @@ void main() {
       expect(prefs.getString(AppConfig.prefsIdeasBackupKey), isNull);
     });
 
-    test('退避成功（ideasWritable == true）のときだけ復旧通知を閉じられる（R-06）', () async {
+    test('退避した原文を戻すまで復旧通知は閉じられない', () async {
       SharedPreferences.setMockInitialValues({
         AppConfig.prefsIdeasKey: '{broken json',
       });
       final store = IdeaStore();
       await store.load();
       expect(store.ideasWritable, isTrue);
+      expect(store.recoveryPending, isTrue);
       expect(store.ideasRecoveryNotice, isNotNull);
-      expect(store.dismissRecoveryNotice(), isTrue);
-      expect(store.ideasRecoveryNotice, isNull);
-      // 既に空なら false
       expect(store.dismissRecoveryNotice(), isFalse);
+      expect(store.ideasRecoveryNotice, isNotNull);
     });
   });
 

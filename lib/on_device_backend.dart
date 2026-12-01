@@ -51,13 +51,17 @@ class FlutterOnDeviceClient implements OnDeviceTextClient {
   final FlutterDeviceAi _ai;
   final bool _useCustomAi;
   final void Function(double?)? onDownloadProgress;
+  final Duration countTimeout;
   StreamIterator<ModelDownloadStatus>? _download;
   Future<void> Function()? _closeActiveSession;
   int _revision = 0;
 
-  FlutterOnDeviceClient({FlutterDeviceAi? ai, this.onDownloadProgress})
-    : _ai = ai ?? FlutterDeviceAi.withFallback(),
-      _useCustomAi = ai != null;
+  FlutterOnDeviceClient({
+    FlutterDeviceAi? ai,
+    this.onDownloadProgress,
+    this.countTimeout = const Duration(seconds: 2),
+  }) : _ai = ai ?? FlutterDeviceAi.withFallback(),
+       _useCustomAi = ai != null;
 
   void _checkCurrent(int revision) {
     if (revision != _revision) throw const AiCancelled();
@@ -196,8 +200,9 @@ class FlutterOnDeviceClient implements OnDeviceTextClient {
     String prompt,
   ) async {
     final estimated = _estimateTokens(prompt);
+    final pending = count();
     try {
-      final nativeCount = await count().timeout(const Duration(seconds: 2));
+      final nativeCount = await pending.timeout(countTimeout);
       if (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS) {
         return nativeCount > estimated ? nativeCount : estimated;
@@ -206,6 +211,10 @@ class FlutterOnDeviceClient implements OnDeviceTextClient {
     } on OnDeviceAiException {
       return estimated;
     } on TimeoutException {
+      // 計測が終わる前に生成を始めない。タイムアウト後も計測自体は待つ。
+      try {
+        await pending;
+      } catch (_) {}
       return estimated;
     }
   }

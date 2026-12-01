@@ -105,7 +105,17 @@ class ReviewDraftGrounding {
         );
   }
 
+  static String? _axisField(String? axis) => switch (axis) {
+    'audience' || 'who' => 'who',
+    'scene' || 'what' => 'what',
+    'obstacle' || 'why' => 'why',
+    'approach' || 'how' => 'how',
+    _ => null,
+  };
+
   static String? _decisionField(QaEntry answer, String text, String note) {
+    final axisField = _axisField(answer.axis);
+    if (axisField != null) return axisField;
     if (note.isNotEmpty && note != text) return null;
     final id = answer.questionId;
     if (_decidedFields.contains(id) && _isKnownLocalChoice(answer, text)) {
@@ -208,5 +218,92 @@ class ReviewDraftGrounding {
       createdAt: now ?? DateTime.now(),
       version: version,
     );
+  }
+
+  /// AIが書いた文を、一致する回答の原文へ置き換える。
+  /// 一致しない文は未確認のことへ回し、決まった欄には入れない。
+  PlanMemo replaceModelText(PlanMemo draft) {
+    final placed = {'what': '', 'who': '', 'why': '', 'how': ''};
+    final open = <String>[];
+    final used = <String>{};
+
+    _AnswerEvidence? match(String text) {
+      for (final item in _evidence) {
+        if (used.contains(item.id)) continue;
+        if (_sameWording(item.text, text)) return item;
+      }
+      return null;
+    }
+
+    void take(String modelText) {
+      final trimmed = modelText.trim();
+      if (trimmed.isEmpty) return;
+      final item = match(trimmed);
+      if (item == null) {
+        open.add(trimmed);
+        return;
+      }
+      used.add(item.id);
+      final field = item.field;
+      if (field != null &&
+          placed.containsKey(field) &&
+          placed[field]!.isEmpty) {
+        placed[field] = item.text;
+      } else {
+        open.add(item.text);
+      }
+    }
+
+    take(draft.what);
+    take(draft.who);
+    take(draft.why);
+    take(draft.how);
+    take(draft.openQuestions ?? '');
+
+    var next = '';
+    final modelNext = draft.nextStep.trim();
+    if (modelNext.isNotEmpty) {
+      if (_nextStep.isNotEmpty && _sameWording(_nextStep, modelNext)) {
+        next = _nextStep;
+      } else {
+        final item = match(modelNext);
+        if (item == null) {
+          open.add(modelNext);
+        } else {
+          used.add(item.id);
+          final field = item.field;
+          if (field != null &&
+              placed.containsKey(field) &&
+              placed[field]!.isEmpty) {
+            placed[field] = item.text;
+          } else {
+            open.add(item.text);
+          }
+        }
+      }
+    }
+
+    return PlanMemo(
+      what: placed['what']!,
+      who: placed['who']!,
+      why: placed['why']!,
+      how: placed['how']!,
+      nextStep: next,
+      openQuestions: open.join('\n'),
+      createdAt: draft.createdAt,
+      version: draft.version,
+      source: draft.source,
+      input: draft.input,
+    );
+  }
+
+  static bool _sameWording(String original, String model) {
+    final left = original.trim();
+    final right = model.trim();
+    if (left.isEmpty || right.isEmpty) return false;
+    if (left == right) return true;
+    if (right.runes.length >= 4 && left.contains(right)) return true;
+    if (left.runes.length >= 4 && right.contains(left)) return true;
+    return false;
   }
 }
