@@ -12,3 +12,7 @@ android/key.properties
 # Built APKs stay local
 *.apk
 build-*.log
+
+# Golden test failure diffs
+test/failures/
+

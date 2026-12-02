@@ -566,15 +566,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                       style: TextStyle(fontSize: 13, color: muted, height: 1.5),
                     ),
                   ],
-                  if (_sampleQuestion case final question?) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      '$onDeviceModelNameで生成できました',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(question.text),
-                  ],
                 ],
               ),
             ),
@@ -672,7 +663,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       subtitle: !canToggleConsent
                           ? Text(
                               'APIキーを保存するとONにできます。',
-                              style: TextStyle(fontSize: 12, color: muted),
+                              style: TextStyle(fontSize: 13, color: muted),
                             )
                           : null,
                       value: widget.store.remoteConsent,
@@ -714,7 +705,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       )
                     else
                       const Text(
-                        'サインインすると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。アクセスは、このアプリが作ったファイルだけ（drive.file）に限られます。',
+                        'サインインすると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。アクセスは、このアプリが作ったファイルだけに限られます。',
                         style: TextStyle(fontSize: 13, height: 1.6),
                       ),
                     const SizedBox(height: 12),
@@ -747,7 +738,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
             ],
             const SizedBox(height: 16),
-            // 5. 詳細・動作確認（開発者向け診断・テスト・モデル名を折りたたみへ隔離）
+            // 4. 詳細・動作確認（開発者向け診断・テスト・モデル名を折りたたみへ隔離）
             GlassCard(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Theme(
@@ -818,7 +809,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                           const SizedBox(height: 4),
                           Text(
                             diagnosis.message,
-                            style: TextStyle(fontSize: 12, color: muted),
+                            style: TextStyle(fontSize: 13, color: muted),
                           ),
                         ],
                       ],
@@ -843,17 +834,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ? 'Nanoで質問を試す'
                               : '$onDeviceModelNameで質問を試す'),
                         ),
-                      if (_nanoMessage case final message?) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          message,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: muted,
-                            height: 1.5,
-                          ),
-                        ),
-                      ],
                       // v0.5.2: 生成が失敗したとき、ネイティブ例外の理由を
                       // 診断で追えるよう保全した詳細をここにだけ出す
                       // （ユーザー向け文面には生メッセージを出さない）。
@@ -862,14 +842,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                         const Text(
                           '最後の生成エラーの詳細',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 13,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           detail,
-                          style: TextStyle(fontSize: 12, color: muted),
+                          style: TextStyle(fontSize: 13, color: muted),
                         ),
                       ],
                       if (_sampleQuestion case final question?) ...[

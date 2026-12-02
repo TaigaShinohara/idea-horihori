@@ -88,6 +88,7 @@ class _DetailScreenState extends State<DetailScreen> {
         _editing ||
         _openingDig ||
         _openingBrief ||
+        _openingConcept ||
         _sendingToDrive ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
@@ -111,6 +112,7 @@ class _DetailScreenState extends State<DetailScreen> {
         _editing ||
         _namesOpen ||
         _openingDig ||
+        _openingConcept ||
         _sendingToDrive ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
@@ -449,7 +451,7 @@ class _DetailScreenState extends State<DetailScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: accentTonalFill(context),
                       foregroundColor: accentText,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
                     ),
                     onPressed: _openDig,
                     icon: Icon(
@@ -467,61 +469,75 @@ class _DetailScreenState extends State<DetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  // v0.2 項目5・6: メモがある時だけ出せる書き出し／名前候補。
-                  Row(
+                  // 補助アクション群（指示書・名前候補・未定義時のコンセプト・Google Docs）を1段の折り返し帯に整理。
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _openBrief,
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                        ),
+                        onPressed: _openBrief,
+                        icon: const Icon(
+                          Icons.description_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('指示書'),
+                      ),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                        ),
+                        onPressed: () => _showNameCandidates(context),
+                        icon: const Icon(Icons.badge_outlined, size: 18),
+                        label: const Text('名前候補'),
+                      ),
+                      if (idea.conceptSet == null)
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                          ),
+                          onPressed: _openConcept,
+                          icon: const Icon(Icons.lightbulb_outline, size: 18),
+                          label: const Text('コンセプトを決める'),
+                        ),
+                      if (_google.isConfigured)
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                          ),
+                          onPressed: _sendingToDrive
+                              ? null
+                              : () => _sendToDrive(latest),
                           icon: const Icon(
-                            Icons.description_outlined,
+                            Icons.cloud_upload_outlined,
                             size: 18,
                           ),
-                          label: const Text('指示書'),
+                          label: Text(
+                            _sendingToDrive ? '送信中…' : 'Googleドキュメントで開く',
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _showNameCandidates(context),
-                          icon: const Icon(Icons.badge_outlined, size: 18),
-                          label: const Text('名前候補'),
-                        ),
-                      ),
                     ],
                   ),
-                  // v0.5.0: 完成した企画書を Google ドキュメント化する。
-                  if (_google.isConfigured) ...[
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: _sendingToDrive
-                          ? null
-                          : () => _sendToDrive(latest),
-                      icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                      label: Text(_sendingToDrive ? '送信中…' : 'Googleドキュメントで開く'),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  // v0.6.0: コンセプト＋コアピラー。決めると以降の深掘りがぶれない。
-                  if (idea.conceptSet != null)
+                  // v0.6.0: 定義済みコンセプト＋コアピラー。
+                  if (idea.conceptSet != null) ...[
+                    const SizedBox(height: 12),
                     _ConceptView(
                       conceptSet: idea.conceptSet!,
                       onEdit: _openConcept,
-                    )
-                  else ...[
-                    OutlinedButton.icon(
-                      onPressed: _openConcept,
-                      icon: const Icon(Icons.lightbulb_outline, size: 18),
-                      label: const Text('コンセプトを決める'),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'コンセプトと柱を3つ決めると、これからの深掘りの質問とまとめがぶれにくくなります。',
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
                     ),
                   ],
                   if (extraSessions.isNotEmpty) ...[
@@ -702,7 +718,7 @@ class _MemoBody extends StatelessWidget {
                         children: [
                           Text(
                             decided[i].$1,
-                            style: TextStyle(fontSize: 12, color: labelColor),
+                            style: TextStyle(fontSize: 13, color: labelColor),
                           ),
                           const SizedBox(height: 1),
                           Text(
