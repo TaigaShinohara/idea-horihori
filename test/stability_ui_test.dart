@@ -436,7 +436,7 @@ void main() {
       }
     });
 
-    testWidgets('DigScreen shows a Gemini key error with settings button and checkpoint answer preview', (
+    testWidgets('DigScreen shows a Gemini key error with settings button and advances smoothly after Q1', (
       tester,
     ) async {
       final backend = _GeminiKeyErrorTestBackend();
@@ -462,10 +462,11 @@ void main() {
       await tester.tap(find.text('答える'));
       await tester.pumpAndSettle();
 
-      expect(find.text('ここまでの回答を保存しました'), findsOneWidget);
-      expect(find.text('A: 朝の散歩で使いたい'), findsOneWidget);
-      expect(find.text('もう1問'), findsOneWidget);
-      expect(find.text('ここまでをまとめる'), findsOneWidget);
+      expect(find.text('ここまでの回答を保存しました'), findsNothing);
+      expect(find.text('もう1問'), findsNothing);
+      expect(find.text('1 / 5問'), findsOneWidget);
+      expect(find.text('答える'), findsOneWidget);
+      expect(find.text('いったんまとめる'), findsOneWidget);
     });
   });
 

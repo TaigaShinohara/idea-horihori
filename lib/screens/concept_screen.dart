@@ -174,29 +174,31 @@ class _ConceptScreenState extends State<ConceptScreen>
                     ],
                   ),
                 )
-              else if (_error != null)
-                GlassCard(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 14, height: 1.6),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: kButtonFill,
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: _generate,
-                        child: const Text('もう一度試す'),
-                      ),
-                    ],
-                  ),
-                )
               else ...[
+                if (_error != null) ...[
+                  GlassCard(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 14, height: 1.6),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: kButtonFill,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: _saving ? null : _generate,
+                          child: const Text('やり直す'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 const Text(
                   'コンセプト',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
@@ -207,9 +209,9 @@ class _ConceptScreenState extends State<ConceptScreen>
                   maxLines: 3,
                   minLines: 1,
                   maxLength: 120,
-                  decoration: const InputDecoration(
+                  decoration: glassInputDecoration(
+                    context,
                     hintText: '誰に・何を届ける企画か、1文で',
-                    border: OutlineInputBorder(),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -228,9 +230,9 @@ class _ConceptScreenState extends State<ConceptScreen>
                     maxLines: 2,
                     minLines: 1,
                     maxLength: 60,
-                    decoration: const InputDecoration(
+                    decoration: glassInputDecoration(
+                      context,
                       hintText: 'コンセプトを支える柱を短く',
-                      border: OutlineInputBorder(),
                     ),
                     onChanged: (_) => setState(() {}),
                   ),
@@ -240,14 +242,14 @@ class _ConceptScreenState extends State<ConceptScreen>
                   Text(
                     '下書き: ${_draftSource!.label}',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 13,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 8),
                 ],
                 OutlinedButton.icon(
-                  onPressed: _generate,
+                  onPressed: _saving ? null : _generate,
                   icon: const Icon(Icons.refresh, size: 18),
                   label: const Text('AIに作り直してもらう'),
                 ),

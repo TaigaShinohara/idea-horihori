@@ -6,6 +6,7 @@ import 'package:horihori/ai_backend.dart';
 import 'package:horihori/app_config.dart';
 import 'package:horihori/dev_brief.dart';
 import 'package:horihori/dig_mode.dart';
+import 'package:horihori/first_dig.dart';
 import 'package:horihori/models.dart';
 import 'package:horihori/screens/dig_screen.dart';
 import 'package:horihori/store.dart';
@@ -108,9 +109,10 @@ void main() {
     await tapText(tester, '開く');
     await tester.enterText(find.byType(TextField), '店頭で期限を知っていたが忘れた。');
     await tapText(tester, '答える');
-    expect(find.text('もう1問'), findsOneWidget);
-    expect(idea.resumableSession!.pendingQuestion, isNull);
-    await tapText(tester, 'ここまでをまとめる');
+    expect(find.text('もう1問'), findsNothing);
+    expect(find.text('1 / 5問'), findsOneWidget);
+    expect(idea.resumableSession!.pendingQuestion, isNotNull);
+    await tapText(tester, 'いったんまとめる');
     expect(find.text('企画メモを確認'), findsOneWidget);
     expect(find.text('定型'), findsOneWidget);
     expect(idea.memos, isEmpty);
@@ -167,10 +169,10 @@ void main() {
     expect(find.text('別の質問'), findsNothing);
     await tapText(tester, 'まだ分からない');
     expect(idea.resumableSession!.answers.single.undecided, isTrue);
-    await tapText(tester, 'ここまでをまとめる');
+    await tapText(tester, 'いったんまとめる');
     final draft = idea.resumableSession!.reviewDraft;
     await tapText(tester, '質問に戻る');
-    await tapText(tester, 'ここまでをまとめる');
+    await tapText(tester, 'いったんまとめる');
     expect(idea.resumableSession!.reviewDraft!.revision, draft!.revision);
     await tapText(tester, '質問に戻る');
     await tapText(tester, '1問もどる');
@@ -178,7 +180,7 @@ void main() {
     expect(find.text('別の質問'), findsNothing);
     await tester.enterText(find.byType(TextField), '会議の後、次にすることを思い出せない');
     await tapText(tester, '答える');
-    await tapText(tester, 'もう1問');
+    expect(find.text('もう1問'), findsNothing);
     expect(idea.resumableSession!.pendingQuestion!.axis, isNotNull);
     expect(
       idea.resumableSession!.answers.single.axis,
@@ -209,10 +211,12 @@ void main() {
     await tester.pumpAndSettle();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.text('ここまでをまとめる'), findsOneWidget);
+    expect(find.text('再開する'), findsOneWidget);
     expect(idea.resumableSession!.pendingQuestion, isNull);
+    await tapText(tester, '再開する');
+    expect(find.text('いったんまとめる'), findsOneWidget);
     preferences.rejectWrite = true;
-    await tapText(tester, 'ここまでをまとめる');
+    await tapText(tester, 'いったんまとめる');
     expect(find.text('再開する'), findsOneWidget);
     expect(store.ai.summaries, 1);
     expect(idea.resumableSession!.reviewDraft, isNull);
@@ -284,4 +288,235 @@ void main() {
     expect(brief, contains('## 未確認のこと\n何枚まで使いやすいか'));
     expect(brief, contains('先に作るものと検証する仮説を本人に確認'));
   });
+
+  testWidgets('Q1・Q2はチェックポイントなしで次の質問へ自動遷移する', (tester) async {
+    final store = _OfflineStore();
+    await store.load();
+    final idea = await store.addIdea('朝ルーティン', '');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final q1 = idea.resumableSession!.pendingQuestion!.text;
+
+    await tester.enterText(find.byType(TextField), '出勤前の10分で使いたい');
+    await tapText(tester, '答える');
+    expect(find.text('ここまでの回答を保存しました'), findsNothing);
+    expect(find.text('もう1問'), findsNothing);
+    expect(find.text('1 / 5問'), findsOneWidget);
+    final q2 = idea.resumableSession!.pendingQuestion!.text;
+    expect(q2, isNot(q1));
+
+    await tester.enterText(find.byType(TextField), '忘れ物チェックを優先したい');
+    await tapText(tester, '答える');
+    expect(find.text('ここまでの回答を保存しました'), findsNothing);
+    expect(find.text('もう1問'), findsNothing);
+    expect(find.text('2 / 5問'), findsOneWidget);
+    final q3 = idea.resumableSession!.pendingQuestion!.text;
+    expect(q3, isNot(q2));
+  });
+
+  testWidgets('1問もどるで自由入力・選択肢チップを復元し、未決回答ではクリアする', (tester) async {
+    final store = _OfflineStore();
+    await store.load();
+    final idea = await store.addIdea('買い物リスト', '');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. 自由入力の復元（カーソルは末尾）
+    await tester.enterText(find.byType(TextField), 'スーパーの入口で開く');
+    await tapText(tester, '答える');
+    await tapText(tester, '1問もどる');
+    final fieldAfterFree = tester.widget<TextField>(find.byType(TextField));
+    expect(fieldAfterFree.controller!.text, 'スーパーの入口で開く');
+    expect(
+      fieldAfterFree.controller!.selection,
+      const TextSelection.collapsed(offset: 10),
+    );
+
+    // 2. 選択肢チップの復元
+    final firstChoice = idea.resumableSession!.pendingQuestion!.choices.first;
+    await tapText(tester, firstChoice);
+    await tapText(tester, '答える');
+    await tapText(tester, '1問もどる');
+    final chipAfterUndo = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, firstChoice),
+    );
+    expect(chipAfterUndo.selected, isTrue);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+
+    // 3. 「まだ分からない」の後はクリアされる
+    await tapText(tester, 'まだ分からない');
+    await tapText(tester, '1問もどる');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    final chipAfterUndecided = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, firstChoice),
+    );
+    expect(chipAfterUndecided.selected, isFalse);
+  });
+
+  testWidgets('3問目以降と2周目でも「まだ分からない」「別の質問」が使える', (tester) async {
+    final store = _OfflineStore();
+    await store.load();
+    final idea = await store.addIdea('読書メモ', '');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Q1, Q2 に回答して Q3 へ進む
+    await tester.enterText(find.byType(TextField), '寝る前に読む');
+    await tapText(tester, '答える');
+    await tester.enterText(find.byType(TextField), '感想を1行だけ残す');
+    await tapText(tester, '答える');
+    expect(find.text('2 / 5問'), findsOneWidget);
+
+    // Q3 で「まだ分からない」と「別の質問」が表示され動作する
+    expect(find.text('まだ分からない'), findsOneWidget);
+    expect(find.text('別の質問'), findsOneWidget);
+    final q3Before = idea.resumableSession!.pendingQuestion!.text;
+    await tapText(tester, '別の質問');
+    expect(idea.resumableSession!.pendingQuestion!.text, isNot(q3Before));
+    expect(find.text('別の質問'), findsNothing);
+    await tapText(tester, 'まだ分からない');
+    expect(idea.resumableSession!.answers.last.undecided, isTrue);
+    expect(find.text('3 / 5問'), findsOneWidget);
+
+    // 2周目（完了済みメモあり）でも両方が表示され動作する
+    final round2Store = _OfflineStore();
+    await round2Store.load();
+    final round2Idea = await round2Store.addIdea('2周目テスト', '');
+    round2Idea.memos.add(
+      PlanMemo(
+        what: '読書メモ',
+        who: '自分',
+        why: '忘れるから',
+        how: '1行記録',
+        nextStep: '試す',
+        createdAt: DateTime(2026),
+        version: 1,
+      ),
+    );
+    await round2Store.updateIdea(round2Idea);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DigScreen(
+          key: const ValueKey('round2'),
+          store: round2Store,
+          idea: round2Idea,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('まだ分からない'), findsOneWidget);
+    expect(find.text('別の質問'), findsOneWidget);
+    final r2Before = round2Idea.resumableSession!.pendingQuestion!.text;
+    await tapText(tester, '別の質問');
+    expect(round2Idea.resumableSession!.pendingQuestion!.text, isNot(r2Before));
+    await tapText(tester, 'まだ分からない');
+    expect(round2Idea.resumableSession!.answers.single.undecided, isTrue);
+  });
+
+  testWidgets('AIバックエンド有効時はQ1・Q2でも固定テンプレートではなくAI自由生成(firstDig: null)を使う', (
+    tester,
+  ) async {
+    final recordedFirstDigs = <FirstDigContext?>[];
+    final recordedHistories = <List<QaEntry>>[];
+    final fakeRemote = _RecordingRemoteBackend(
+      onNextQuestion: (history, firstDig) {
+        recordedFirstDigs.add(firstDig);
+        recordedHistories.add(List.of(history));
+        final index = recordedFirstDigs.length;
+        return DigQuestion(
+          id: 'ai_q$index',
+          text: 'AIが考えた質問$index',
+          choices: ['案A$index', '案B$index', '案C$index'],
+        );
+      },
+    );
+    final store = _AiStore(ResilientBackend(fakeRemote));
+    await store.load();
+    final idea = await store.addIdea('音声メモアプリ', '歩きながら録音したい');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Q1: firstDig は null で AI 生成される
+    expect(recordedFirstDigs, [null]);
+    expect(find.text('AIが考えた質問1'), findsOneWidget);
+
+    // Q1 で「別の質問」を押しても avoided question 付きで AI 生成される
+    await tapText(tester, '別の質問');
+    expect(recordedFirstDigs, [null, null]);
+    expect(recordedHistories.last.last.question, 'AIが考えた質問1');
+    expect(find.text('AIが考えた質問2'), findsOneWidget);
+
+    // Q1 に回答すると Q2 も firstDig: null で AI 生成される
+    await tester.enterText(find.byType(TextField), '通勤中に思いついたことを話したい');
+    await tapText(tester, '答える');
+    expect(recordedFirstDigs, [null, null, null]);
+    expect(find.text('AIが考えた質問3'), findsOneWidget);
+  });
+}
+
+class _AiStore extends IdeaStore {
+  _AiStore(this._ai) : super(secrets: FakeSecretStore());
+  final ResilientBackend _ai;
+
+  @override
+  ResilientBackend backend() => _ai;
+}
+
+class _RecordingRemoteBackend implements GuidedDigBackend {
+  _RecordingRemoteBackend({required this.onNextQuestion});
+  final DigQuestion Function(List<QaEntry> history, FirstDigContext? firstDig)
+      onNextQuestion;
+
+  @override
+  bool get isRemote => true;
+
+  @override
+  Future<DigQuestion> nextQuestion({
+    required Idea idea,
+    required List<QaEntry> history,
+    DigStyle style = DigStyle.friend,
+    DigViewpoint viewpoint = DigViewpoint.none,
+    bool contrarianDue = false,
+    FirstDigContext? firstDig,
+  }) async => onNextQuestion(history, firstDig);
+
+  @override
+  Future<PlanMemo> summarize({
+    required Idea idea,
+    required List<QaEntry> history,
+    required int version,
+    DigStyle style = DigStyle.friend,
+    bool reviewDraft = false,
+  }) => LocalBackend().summarize(
+    idea: idea,
+    history: history,
+    version: version,
+    style: style,
+    reviewDraft: reviewDraft,
+  );
+
+  @override
+  Future<List<String>> nameCandidates({required Idea idea}) =>
+      LocalBackend().nameCandidates(idea: idea);
+
+  @override
+  Future<ConceptSet> draftConcept({required Idea idea}) =>
+      LocalBackend().draftConcept(idea: idea);
 }

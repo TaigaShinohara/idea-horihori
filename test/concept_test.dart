@@ -52,6 +52,25 @@ class _CapturingSummarizeBackend extends ResilientBackend {
   }
 }
 
+class _FailingConceptBackend extends ResilientBackend {
+  _FailingConceptBackend({this.shouldFail = true}) : super(null);
+
+  bool shouldFail;
+  int draftCalls = 0;
+
+  @override
+  Future<ConceptSet> draftConcept({
+    required Idea idea,
+    bool templateOnly = false,
+  }) async {
+    draftCalls++;
+    if (shouldFail) {
+      throw StateError('network error');
+    }
+    return _concept();
+  }
+}
+
 class _BackendOverrideStore extends IdeaStore {
   _BackendOverrideStore({required this.customBackend, super.secrets});
 
@@ -267,6 +286,106 @@ void main() {
       );
       await tester.pump();
       expect(find.text('保存する'), findsOneWidget);
+    });
+
+    testWidgets('生成エラー時もエラーと再試行ボタンの下に入力フォームが残り手動編集・保存できる', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final backend = _FailingConceptBackend(shouldFail: true);
+      final store = _BackendOverrideStore(
+        customBackend: backend,
+        secrets: FakeSecretStore(),
+      );
+      await store.load();
+      final idea = await store.addIdea('散歩メモ', '歩きながらメモしたい');
+      idea.memos.add(_memo());
+      await store.updateIdea(idea);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: ConceptScreen(store: store, idea: idea),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // エラーカードと「やり直す」ボタンが表示される
+      expect(
+        find.text('下書きを作れませんでした。通信状態を確認して、もう一度お試しください。'),
+        findsOneWidget,
+      );
+      expect(find.text('やり直す'), findsOneWidget);
+
+      // 入力欄は隠れず編集でき、glassInputDecoration（filled）が使われている
+      final conceptField = find.byType(TextField).first;
+      expect(conceptField, findsOneWidget);
+      final decoration = tester.widget<TextField>(conceptField).decoration;
+      expect(decoration?.filled, isTrue);
+      expect(decoration?.fillColor, isNotNull);
+
+      await tester.enterText(conceptField, '手動で作ったコンセプト');
+      await tester.pump();
+
+      for (var i = 0; i < 3; i++) {
+        final label = find.text('コアピラー ${i + 1}');
+        await tester.scrollUntilVisible(
+          label,
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pump();
+        final fields = find.byType(TextField);
+        await tester.enterText(fields.at(i + 1), '手動ピラー${i + 1}');
+        await tester.pump();
+      }
+
+      await tester.scrollUntilVisible(
+        find.text('保存する'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      await tester.tap(find.text('保存する'));
+      await tester.pumpAndSettle();
+
+      expect(idea.conceptSet, isNotNull);
+      expect(idea.conceptSet!.concept, '手動で作ったコンセプト');
+      expect(idea.conceptSet!.pillars, ['手動ピラー1', '手動ピラー2', '手動ピラー3']);
+    });
+
+    testWidgets('生成エラー後に「やり直す」で再生成に成功するとエラーが消えて下書きが入る', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final backend = _FailingConceptBackend(shouldFail: true);
+      final store = _BackendOverrideStore(
+        customBackend: backend,
+        secrets: FakeSecretStore(),
+      );
+      await store.load();
+      final idea = await store.addIdea('散歩メモ', '歩きながらメモしたい');
+      idea.memos.add(_memo());
+      await store.updateIdea(idea);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: ConceptScreen(store: store, idea: idea),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('やり直す'), findsOneWidget);
+      expect(backend.draftCalls, 1);
+
+      backend.shouldFail = false;
+      await tester.tap(find.text('やり直す'));
+      await tester.pumpAndSettle();
+
+      expect(backend.draftCalls, 2);
+      expect(find.text('やり直す'), findsNothing);
+      expect(find.text('散歩のひらめきを、手を止めずに残す'), findsOneWidget);
+      expect(find.text('声だけで完結'), findsOneWidget);
     });
 
     testWidgets('深掘り画面の上部にコンセプト帯が出る', (tester) async {
