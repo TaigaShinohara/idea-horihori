@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:horihori/ai_backend.dart';
+import 'package:horihori/app_config.dart';
 import 'package:horihori/concept_draft.dart';
 import 'package:horihori/dev_brief.dart';
+import 'package:horihori/dig_mode.dart';
 import 'package:horihori/models.dart';
 import 'package:horihori/on_device_backend.dart';
 import 'package:horihori/plan_document.dart';
@@ -29,6 +31,34 @@ class FakeSecretStore implements SecretStore {
   Future<void> write(String key, String value) async {
     values[key] = value;
   }
+}
+
+class _CapturingSummarizeBackend extends ResilientBackend {
+  _CapturingSummarizeBackend() : super(null);
+
+  Idea? summarizedIdea;
+
+  @override
+  Future<PlanMemo> summarize({
+    required Idea idea,
+    required List<QaEntry> history,
+    required int version,
+    DigStyle style = DigStyle.friend,
+    bool templateOnly = false,
+    bool reviewDraft = false,
+  }) async {
+    summarizedIdea = idea;
+    return _memo();
+  }
+}
+
+class _BackendOverrideStore extends IdeaStore {
+  _BackendOverrideStore({required this.customBackend, super.secrets});
+
+  final ResilientBackend customBackend;
+
+  @override
+  ResilientBackend backend() => customBackend;
 }
 
 PlanMemo _memo() => PlanMemo(
@@ -251,6 +281,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('散歩のひらめきを、手を止めずに残す'), findsOneWidget);
       expect(find.textContaining('歩く邪魔をしない'), findsOneWidget);
+    });
+
+    testWidgets('深掘りまとめ時に idea.conceptSet が backend.summarize へ渡される', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final backend = _CapturingSummarizeBackend();
+      final store = _BackendOverrideStore(
+        customBackend: backend,
+        secrets: FakeSecretStore(),
+      );
+      await store.load();
+      store.updateOnDeviceStatusCache(
+        const OnDeviceCheck(OnDeviceStatus.unavailable),
+      );
+      final added = await store.addIdea('散歩メモ', '歩きながらメモしたい');
+      added.conceptSet = _concept();
+      added.sessions.add(
+        DigSession(
+          id: 's-complete',
+          startedAt: DateTime(2026, 11, 29),
+          answers: List.generate(
+            AppConfig.questionsPerSession,
+            (i) => QaEntry(
+              questionId: 'q$i',
+              question: '質問$i',
+              answer: '回答$i',
+            ),
+          ),
+        ),
+      );
+      await store.updateIdea(added);
+
+      await tester.pumpWidget(
+        MaterialApp(theme: theme(), home: DigScreen(store: store, idea: added)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(backend.summarizedIdea, isNotNull);
+      expect(backend.summarizedIdea!.conceptSet, isNotNull);
+      expect(
+        backend.summarizedIdea!.conceptSet!.concept,
+        '散歩のひらめきを、手を止めずに残す',
+      );
+      expect(
+        backend.summarizedIdea!.conceptSet!.pillars,
+        ['声だけで完結', 'あとから探せる', '歩く邪魔をしない'],
+      );
     });
   });
 }

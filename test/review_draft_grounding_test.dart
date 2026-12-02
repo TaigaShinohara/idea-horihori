@@ -331,4 +331,215 @@ void main() {
       '',
     );
   });
+
+  test('元メモがあっても制約と矛盾しない回答は確定欄へ反映する', () {
+    const note = 'レシート画像は端末外へ送らない。';
+    const answers = [
+      QaEntry(
+        questionId: 'who',
+        question: '誰のためのアプリ？',
+        answer: '自分みたいな個人',
+        source: AnswerSource.local,
+        choices: ['自分みたいな個人', '特定の仕事・趣味の人', 'まだ決めない、広くみんな'],
+      ),
+      QaEntry(
+        questionId: 'why',
+        question: 'その人が一番困っているのは？',
+        answer: '忘れる・続かない',
+        source: AnswerSource.local,
+        choices: ['面倒で手間がかかる', '時間がかかる', '忘れる・続かない'],
+      ),
+      QaEntry(
+        questionId: 'what',
+        question: 'アプリの形はどれが近い？',
+        answer: 'サッと記録する',
+        source: AnswerSource.local,
+        choices: ['サッと記録する', '毎日開く相棒', '作る・編集する道具'],
+      ),
+      QaEntry(
+        questionId: 'how',
+        question: 'どうやって助ける？',
+        answer: '知らせて支える',
+        source: AnswerSource.local,
+        choices: ['自動でやってくれる', '知らせて支える', '見える化で気づかせる'],
+      ),
+      QaEntry(
+        questionId: 'next',
+        question: '最初の一歩はどれ？',
+        answer: 'まず自分が毎日使う',
+        source: AnswerSource.local,
+        choices: ['まず自分が毎日使う', '知り合いに試してもらう', '似たアプリを調べる'],
+      ),
+    ];
+
+    final memo = LocalMemoBuilder.build(
+      title: '返品期限メモ',
+      note: note,
+      answers: answers,
+      version: 1,
+      reviewDraft: true,
+    );
+    expect(memo.who, '自分みたいな個人');
+    expect(memo.why, '忘れる・続かない');
+    expect(memo.what, 'サッと記録する');
+    expect(memo.how, '知らせて支える');
+    expect(memo.nextStep, 'まず自分が毎日使う');
+    expect(memo.openQuestions, '');
+    expect(memo.hasFitness, false);
+  });
+
+  test('firstDigと自由記述の回答を空欄にせず確認用下書きの各欄へ反映する', () {
+    final firstDigMemo = LocalMemoBuilder.build(
+      title: '返品期限メモ',
+      note: '端末内だけで完結させる',
+      answers: [
+        const QaEntry(
+          questionId: 'guided_1_audience',
+          question: '最初に試してもらうなら、どんな人が近い？',
+          answer: '自分と同じ場面で困っている人',
+          axis: 'audience',
+          source: AnswerSource.local,
+        ),
+        const QaEntry(
+          questionId: 'guided_1_scene',
+          question: '最初にこのアプリを使うのはどんな場面？',
+          answer: '買い物から帰ったとき',
+          axis: 'scene',
+          source: AnswerSource.local,
+        ),
+        QaEntry(
+          questionId: FollowUpFocus.tellApart.questionId,
+          question: FollowUpFocus.tellApart.question,
+          answer: '候補ごとに違うところ',
+          axis: FollowUpFocus.tellApart.axis,
+          source: AnswerSource.local,
+          choices: FollowUpFocus.tellApart.choices,
+        ),
+      ],
+      version: 1,
+      reviewDraft: true,
+    );
+    expect(firstDigMemo.who, '自分と同じ場面で困っている人');
+    expect(firstDigMemo.why, '買い物から帰ったとき');
+    expect(firstDigMemo.nextStep, contains(FollowUpFocus.tellApart.trial));
+    expect(firstDigMemo.nextStep, contains('候補ごとに違うところ'));
+    expect(firstDigMemo.openQuestions, '');
+    expect(firstDigMemo.hasFitness, false);
+
+    final guidedTestMemo = LocalMemoBuilder.build(
+      title: '返品期限メモ',
+      answers: const [
+        QaEntry(
+          questionId: 'guided_1_test',
+          question: '最初に何を確かめたい？',
+          answer: '手作業でも助かるか',
+          axis: 'test',
+          source: AnswerSource.local,
+          choices: ['今のやり方で詰まるところ', 'どのくらい頻繁に起きるか', '手作業でも助かるか'],
+        ),
+      ],
+      version: 1,
+      reviewDraft: true,
+    );
+    expect(guidedTestMemo.nextStep, '手作業でも助かるか');
+    expect(guidedTestMemo.hasFitness, false);
+
+    final freeTextMemo = LocalMemoBuilder.build(
+      title: '冷蔵庫メモ',
+      note: 'ログイン不要で使う',
+      answers: const [
+        QaEntry(
+          questionId: 'q1',
+          question: '誰がこのアプリを使いますか？',
+          answer: '一人暮らしの社会人',
+          source: AnswerSource.remote,
+        ),
+        QaEntry(
+          questionId: 'q2',
+          question: 'どんなときに困りますか？',
+          answer: '冷蔵庫の食材を腐らせてしまうとき',
+          source: AnswerSource.remote,
+        ),
+        QaEntry(
+          questionId: 'q3',
+          question: 'どんなアプリにしたいですか？',
+          answer: '賞味期限を一覧で見られる管理アプリ',
+          source: AnswerSource.remote,
+        ),
+        QaEntry(
+          questionId: 'q4',
+          question: 'どうやって実現しますか？',
+          answer: 'レシートを撮って期限を端末内に保存する',
+          source: AnswerSource.remote,
+        ),
+      ],
+      version: 2,
+      reviewDraft: true,
+    );
+    expect(freeTextMemo.who, '一人暮らしの社会人');
+    expect(freeTextMemo.why, '冷蔵庫の食材を腐らせてしまうとき');
+    expect(freeTextMemo.what, '賞味期限を一覧で見られる管理アプリ');
+    expect(freeTextMemo.how, 'レシートを撮って期限を端末内に保存する');
+    expect(freeTextMemo.hasFitness, false);
+  });
+
+  test('未決や留保の回答は確定欄に入れず未確認のことへ残す', () {
+    final memo = LocalMemoBuilder.build(
+      title: '返品期限メモ',
+      answers: const [
+        QaEntry(
+          questionId: 'who',
+          question: '誰のためのアプリ？',
+          answer: 'まだ分からない',
+          undecided: true,
+          source: AnswerSource.local,
+        ),
+        QaEntry(
+          questionId: 'how',
+          question: 'どうやって助ける？',
+          answer: 'あとで決める',
+          source: AnswerSource.local,
+        ),
+        QaEntry(
+          questionId: 'what',
+          question: '作りたいものは？',
+          answer: '写真をまとめたいわけではなく、その場で期限だけ入力する。',
+        ),
+      ],
+      version: 1,
+      reviewDraft: true,
+    );
+    expect(memo.who, '');
+    expect(memo.how, '');
+    expect(memo.what, '');
+    expect(memo.openQuestions, contains('誰のためのアプリ？'));
+    expect(memo.openQuestions, contains('どうやって助ける？'));
+    expect(memo.openQuestions, contains('写真をまとめたいわけではなく、その場で期限だけ入力する。'));
+    expect(memo.hasFitness, false);
+
+    // 後から同じ欄を確定したら、その未決トピックは未確認から消える。
+    final resolved = LocalMemoBuilder.build(
+      title: '返品期限メモ',
+      answers: const [
+        QaEntry(
+          questionId: 'who',
+          question: '誰のためのアプリ？',
+          answer: 'まだ決めない、広くみんな',
+          source: AnswerSource.local,
+          choices: ['自分みたいな個人', '特定の仕事・趣味の人', 'まだ決めない、広くみんな'],
+        ),
+        QaEntry(
+          questionId: 'who',
+          question: '誰のためのアプリ？',
+          answer: '自分みたいな個人',
+          source: AnswerSource.local,
+          choices: ['自分みたいな個人', '特定の仕事・趣味の人', 'まだ決めない、広くみんな'],
+        ),
+      ],
+      version: 1,
+      reviewDraft: true,
+    );
+    expect(resolved.who, '自分みたいな個人');
+    expect(resolved.openQuestions, '');
+  });
 }

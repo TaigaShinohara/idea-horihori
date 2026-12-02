@@ -501,6 +501,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
             note: input.note,
             createdAt: idea.createdAt,
             memos: List.of(idea.memos),
+            conceptSet: idea.conceptSet,
           ),
           history: answers,
           version: idea.memos.length + 1,

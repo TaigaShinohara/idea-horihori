@@ -412,7 +412,7 @@ void main() {
       return store;
     }
 
-    testWidgets('設定: 未設定カードが正直に表示される', (tester) async {
+    testWidgets('設定: 未設定なら Google Workspace カードが表示されない', (tester) async {
       final service = GoogleWorkspaceService(
         config: const GoogleWorkspaceConfig(),
         gateway: _FakeGateway(),
@@ -424,12 +424,12 @@ void main() {
       );
       await tester.pump();
       await tester.dragUntilVisible(
-        find.text('Google Workspace'),
+        find.text('詳細・動作確認'),
         find.byType(ListView),
         const Offset(0, -100),
       );
-      expect(find.text('Google Workspace'), findsOneWidget);
-      expect(find.textContaining('未設定（セットアップ待ち）'), findsOneWidget);
+      expect(find.text('Google Workspace'), findsNothing);
+      expect(find.textContaining('未設定（セットアップ待ち）'), findsNothing);
       expect(find.text('Googleでサインイン'), findsNothing);
     });
 
@@ -488,7 +488,7 @@ void main() {
       expect(find.textContaining('taiga@example.com'), findsOneWidget);
     });
 
-    testWidgets('詳細: 未設定ではボタンから未設定が伝わる', (tester) async {
+    testWidgets('詳細: 未設定なら Googleドキュメントで開く ボタンが表示されない', (tester) async {
       final service = GoogleWorkspaceService(
         config: const GoogleWorkspaceConfig(),
         gateway: _FakeGateway(),
@@ -504,16 +504,11 @@ void main() {
       );
       await tester.pump();
       await tester.dragUntilVisible(
-        find.text('Googleドキュメントで開く'),
+        find.text('コンセプトを決める'),
         find.byType(ListView),
         const Offset(0, -100),
       );
-      await tester.tap(find.text('Googleドキュメントで開く'));
-      await tester.pump();
-      expect(
-        find.text('Google連携は未設定（セットアップ待ち）です。'),
-        findsOneWidget,
-      );
+      expect(find.text('Googleドキュメントで開く'), findsNothing);
     });
 
     testWidgets('詳細: 送信が成功すると完了ダイアログが出る', (tester) async {

@@ -490,28 +490,17 @@ class _DetailScreenState extends State<DetailScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
                   // v0.5.0: 完成した企画書を Google ドキュメント化する。
-                  if (_google.isConfigured)
+                  if (_google.isConfigured) ...[
+                    const SizedBox(height: 10),
                     OutlinedButton.icon(
                       onPressed: _sendingToDrive
                           ? null
                           : () => _sendToDrive(latest),
                       icon: const Icon(Icons.cloud_upload_outlined, size: 18),
                       label: Text(_sendingToDrive ? '送信中…' : 'Googleドキュメントで開く'),
-                    )
-                  else
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor:
-                            Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      onPressed: _sendingToDrive
-                          ? null
-                          : () => _sendToDrive(latest),
-                      icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                      label: Text(_sendingToDrive ? '送信中…' : 'Googleドキュメントで開く'),
                     ),
+                  ],
                   const SizedBox(height: 16),
                   // v0.6.0: コンセプト＋コアピラー。決めると以降の深掘りがぶれない。
                   if (idea.conceptSet != null)

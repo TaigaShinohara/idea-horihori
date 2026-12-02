@@ -696,32 +696,27 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            // 3. Google Workspace（v0.5.0: 企画メモを Google ドキュメント化）
-            GlassCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('Google Workspace',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  if (!_google.isConfigured)
-                    Text(
-                      '未設定（セットアップ待ち）です。Google Cloud 側の設定が完了したビルドで有効になります。有効になると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。',
-                      style: TextStyle(fontSize: 13, color: muted, height: 1.6),
-                    )
-                  else if (_gAccount case final account?)
-                    Text(
-                      'サインイン済み（${account.email}）。企画メモの画面から Google ドキュメント化できます。アクセスは、このアプリが作ったファイルだけに限られます。',
-                      style: const TextStyle(fontSize: 13, height: 1.6),
-                    )
-                  else
-                    const Text(
-                      'サインインすると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。アクセスは、このアプリが作ったファイルだけ（drive.file）に限られます。',
-                      style: TextStyle(fontSize: 13, height: 1.6),
-                    ),
-                  if (_google.isConfigured) ...[
+            if (_google.isConfigured) ...[
+              const SizedBox(height: 16),
+              // 3. Google Workspace（v0.5.0: 企画メモを Google ドキュメント化）
+              GlassCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('Google Workspace',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    if (_gAccount case final account?)
+                      Text(
+                        'サインイン済み（${account.email}）。企画メモの画面から Google ドキュメント化できます。アクセスは、このアプリが作ったファイルだけに限られます。',
+                        style: const TextStyle(fontSize: 13, height: 1.6),
+                      )
+                    else
+                      const Text(
+                        'サインインすると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。アクセスは、このアプリが作ったファイルだけ（drive.file）に限られます。',
+                        style: TextStyle(fontSize: 13, height: 1.6),
+                      ),
                     const SizedBox(height: 12),
                     if (_gAccount != null)
                       OutlinedButton(
@@ -730,9 +725,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                       )
                     else
                       FilledButton.tonal(
-                        onPressed: _gBusy || !_gChecked
-                            ? null
-                            : _googleSignIn,
+                        onPressed:
+                            _gBusy || !_gChecked ? null : _googleSignIn,
                         style: FilledButton.styleFrom(
                           backgroundColor: accentTonalFill(context),
                           foregroundColor: accentText,
@@ -743,15 +737,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 ? '確認中…'
                                 : 'Googleでサインイン'),
                       ),
+                    if (_gMessage != null) ...[
+                      const SizedBox(height: 10),
+                      Text(_gMessage!,
+                          style: const TextStyle(fontSize: 13, height: 1.6)),
+                    ],
                   ],
-                  if (_gMessage != null) ...[
-                    const SizedBox(height: 10),
-                    Text(_gMessage!,
-                        style: const TextStyle(fontSize: 13, height: 1.6)),
-                  ],
-                ],
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 16),
             // 5. 詳細・動作確認（開発者向け診断・テスト・モデル名を折りたたみへ隔離）
             GlassCard(

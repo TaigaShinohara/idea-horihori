@@ -213,8 +213,14 @@ class LocalMemoBuilder {
     DateTime? now,
     bool reviewDraft = false,
   }) {
+    if (reviewDraft) {
+      return ReviewDraftGrounding.fromAnswers(
+        answers,
+        budget: Prompts.standardBudget,
+        note: note,
+      ).buildLocal(version: version, now: now);
+    }
     final slots = <String, String>{};
-    final selection = <String, String>{};
     for (final question in FallbackQuestions.questions) {
       for (var index = answers.length - 1; index >= 0; index--) {
         final entry = answers[index];
@@ -223,22 +229,9 @@ class LocalMemoBuilder {
             entry.answer.trim().isEmpty) {
           continue;
         }
-        if (reviewDraft) {
-          if (entry.substantiveAnswer.isEmpty) continue;
-          final field = question.id == 'next' ? 'nextStep' : question.id;
-          selection[field] = 'a${index + 1}';
-        } else {
-          slots[question.id] = entry.answer;
-        }
+        slots[question.id] = entry.answer;
         break;
       }
-    }
-    if (reviewDraft) {
-      return ReviewDraftGrounding.fromAnswers(
-        answers,
-        budget: Prompts.standardBudget,
-        note: note,
-      ).build(version: version, now: now, selection: selection);
     }
 
     String slot(String id) => slots[id] ?? '';
