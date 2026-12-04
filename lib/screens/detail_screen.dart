@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../ai_backend.dart';
 import '../google_workspace.dart';
 import '../models.dart';
 import '../store.dart';
+import '../widgets/flowing.dart';
 import '../widgets/glass.dart';
 import '../widgets/memo_input_view.dart';
 import 'concept_screen.dart';
@@ -117,7 +119,9 @@ class _DetailScreenState extends State<DetailScreen> {
     try {
       await Navigator.push<void>(
         context,
-        MaterialPageRoute(builder: (_) => DevBriefScreen(idea: idea, memo: memo)),
+        MaterialPageRoute(
+          builder: (_) => DevBriefScreen(idea: idea, memo: memo),
+        ),
       );
     } finally {
       _openingBrief = false;
@@ -184,9 +188,7 @@ class _DetailScreenState extends State<DetailScreen> {
     final messenger = ScaffoldMessenger.of(context);
     if (!_google.isConfigured) {
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Google連携は未設定（セットアップ待ち）です。'),
-        ),
+        const SnackBar(content: Text('Google連携は未設定（セットアップ待ち）です。')),
       );
       return;
     }
@@ -309,272 +311,287 @@ class _DetailScreenState extends State<DetailScreen> {
       canPop: !(_editing || _archiving),
       child: GlassBackground(
         child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('企画メモ'),
           backgroundColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              tooltip: 'タイトルとメモを編集',
-              onPressed: _editing || _archiving || _sendingToDrive
-                  ? null
-                  : () => _editIdea(context),
-            ),
-            IconButton(
-              icon: const Icon(Icons.archive_outlined),
-              tooltip: 'アーカイブ',
-              onPressed: _editing || _archiving || _sendingToDrive
-                  ? null
-                  : () => _confirmArchive(context),
-            ),
-          ],
-        ),
-        body: AnimatedBuilder(
-          animation: store,
-          builder: (context, _) {
-            final memos = idea.memos.reversed.toList();
-            final latest = memos.isEmpty ? null : memos.first;
-            final older = memos.length <= 1 ? <PlanMemo>[] : memos.sublist(1);
-            final hasAnswers = idea.sessions.any((s) => s.answers.isNotEmpty);
-            final resumable = idea.resumableSession;
-            final hasResumable = resumable != null;
-            final isReviewPending =
-                resumable?.reviewOpen == true && resumable?.reviewDraft != null;
-            final extraSessions = latest == null
-                ? [for (final s in idea.sessions) if (s.answers.isNotEmpty) s]
-                : [
-                    for (final s in idea.sessions)
-                      if (s.answers.isNotEmpty &&
-                          (latest.input == null ||
-                              s.id != latest.input!.sessionId ||
-                              s.answers.length != latest.input!.answerCount))
-                        s,
-                  ];
-            return ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                8,
-                16,
-                24 + MediaQuery.paddingOf(context).bottom,
+          appBar: AppBar(
+            title: const Text('企画メモ'),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'タイトルとメモを編集',
+                onPressed: _editing || _archiving || _sendingToDrive
+                    ? null
+                    : () => _editIdea(context),
               ),
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    StageBadge(stage: idea.stage, emojiSize: 26),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        idea.title,
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                  ],
+              IconButton(
+                icon: const Icon(Icons.archive_outlined),
+                tooltip: 'アーカイブ',
+                onPressed: _editing || _archiving || _sendingToDrive
+                    ? null
+                    : () => _confirmArchive(context),
+              ),
+            ],
+          ),
+          body: AnimatedBuilder(
+            animation: store,
+            builder: (context, _) {
+              final memos = idea.memos.reversed.toList();
+              final latest = memos.isEmpty ? null : memos.first;
+              final older = memos.length <= 1 ? <PlanMemo>[] : memos.sublist(1);
+              final hasAnswers = idea.sessions.any((s) => s.answers.isNotEmpty);
+              final resumable = idea.resumableSession;
+              final hasResumable = resumable != null;
+              final isReviewPending =
+                  resumable?.reviewOpen == true &&
+                  resumable?.reviewDraft != null;
+              final extraSessions = latest == null
+                  ? [
+                      for (final s in idea.sessions)
+                        if (s.answers.isNotEmpty) s,
+                    ]
+                  : [
+                      for (final s in idea.sessions)
+                        if (s.answers.isNotEmpty &&
+                            (latest.input == null ||
+                                s.id != latest.input!.sessionId ||
+                                s.answers.length != latest.input!.answerCount))
+                          s,
+                    ];
+              return ListView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  24 + MediaQuery.paddingOf(context).bottom,
                 ),
-                if (idea.note.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    idea.note,
-                    style: const TextStyle(fontSize: 14, height: 1.6),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                GrowthBar(
-                  key: ValueKey('growth-$_celebrateCount'),
-                  value: idea.growthValue,
-                  stage: idea.stage,
-                  animate: _celebrateCount > 0,
-                ),
-                const SizedBox(height: 16),
-                if (latest == null) ...[
-                  GlassCard(
-                    child: Text(
-                      hasAnswers
-                          ? '深掘りの途中です。続きに答えると企画メモにまとまります。'
-                          : 'まだ企画メモはありません',
-                      style: const TextStyle(fontSize: 14, height: 1.6),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: kButtonFill,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                    ),
-                    onPressed: _openDig,
-                    icon: Icon(
-                      isReviewPending
-                          ? Icons.fact_check_outlined
-                          : Icons.chat_bubble_outline,
-                      size: 19,
-                    ),
-                    label: Text(
-                      isReviewPending
-                          ? '下書きを確認'
-                          : hasResumable
-                          ? 'つづきを掘る'
-                          : '深掘りする',
-                    ),
-                  ),
-                  if (hasAnswers) ...[
-                    const SizedBox(height: 20),
-                    const Text(
-                      '深掘りの記録',
-                      style:
-                          TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 8),
-                    for (final session in extraSessions) ...[
-                      _SessionHistoryTile(session: session),
-                      const SizedBox(height: 10),
-                    ],
-                  ],
-                ] else ...[
-                  // K5: 最新メモが主役（最初・最大）。S-01: 完了直後は静かなフェードイン。
-                  _CelebratedFadeIn(
-                    key: ValueKey('memo-$_celebrateCount-${latest.version}'),
-                    animate: _celebrateCount > 0,
-                    child: _MemoView(memo: latest, idea: idea),
-                  ),
-                  const SizedBox(height: 14),
-                  // K5: CTAはメモの後へ降格し、トーンも落とす。
-                  FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: accentTonalFill(context),
-                      foregroundColor: accentText,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    onPressed: _openDig,
-                    icon: Icon(
-                      isReviewPending
-                          ? Icons.fact_check_outlined
-                          : Icons.chat_bubble_outline,
-                      size: 19,
-                    ),
-                    label: Text(
-                      isReviewPending
-                          ? '下書きを確認'
-                          : hasResumable
-                          ? 'つづきを掘る'
-                          : 'もっと深掘り',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  // v0.2 項目5・6: メモがある時だけ出せる書き出し／名前候補。
+                children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _openBrief,
-                          icon: const Icon(
-                            Icons.description_outlined,
-                            size: 18,
-                          ),
-                          label: const Text('指示書'),
-                        ),
-                      ),
+                      StageBadge(stage: idea.stage, emojiSize: 26),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _showNameCandidates(context),
-                          icon: const Icon(Icons.badge_outlined, size: 18),
-                          label: const Text('名前候補'),
+                        child: Text(
+                          idea.title,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.bold,
+                            height: 1.5,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  // v0.5.0: 完成した企画書を Google ドキュメント化する。
-                  if (_google.isConfigured)
-                    OutlinedButton.icon(
-                      onPressed: _sendingToDrive
-                          ? null
-                          : () => _sendToDrive(latest),
-                      icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                      label: Text(_sendingToDrive ? '送信中…' : 'Googleドキュメントで開く'),
-                    )
-                  else
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor:
-                            Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      onPressed: _sendingToDrive
-                          ? null
-                          : () => _sendToDrive(latest),
-                      icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                      label: Text(_sendingToDrive ? '送信中…' : 'Googleドキュメントで開く'),
-                    ),
-                  const SizedBox(height: 16),
-                  // v0.6.0: コンセプト＋コアピラー。決めると以降の深掘りがぶれない。
-                  if (idea.conceptSet != null)
-                    _ConceptView(
-                      conceptSet: idea.conceptSet!,
-                      onEdit: _openConcept,
-                    )
-                  else ...[
-                    OutlinedButton.icon(
-                      onPressed: _openConcept,
-                      icon: const Icon(Icons.lightbulb_outline, size: 18),
-                      label: const Text('コンセプトを決める'),
-                    ),
-                    const SizedBox(height: 6),
+                  if (idea.note.isNotEmpty) ...[
+                    const SizedBox(height: 8),
                     Text(
-                      'コンセプトと柱を3つ決めると、これからの深掘りの質問とまとめがぶれにくくなります。',
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                      idea.note,
+                      style: const TextStyle(fontSize: 14, height: 1.6),
                     ),
                   ],
-                  if (extraSessions.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    const Text(
-                      '深掘りの記録',
-                      style:
-                          TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  const SizedBox(height: 12),
+                  GrowthBar(
+                    key: ValueKey('growth-$_celebrateCount'),
+                    value: idea.growthValue,
+                    stage: idea.stage,
+                    animate: _celebrateCount > 0,
+                  ),
+                  const SizedBox(height: 16),
+                  if (latest == null) ...[
+                    GlassCard(
+                      child: Text(
+                        hasAnswers
+                            ? '深掘りの途中です。続きに答えると企画メモにまとまります。'
+                            : 'まだ企画メモはありません',
+                        style: const TextStyle(fontSize: 14, height: 1.6),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    for (final session in extraSessions) ...[
-                      _SessionHistoryTile(session: session),
-                      const SizedBox(height: 10),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kButtonFill,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                      ),
+                      onPressed: _openDig,
+                      icon: Icon(
+                        isReviewPending
+                            ? Icons.fact_check_outlined
+                            : Icons.chat_bubble_outline,
+                        size: 19,
+                      ),
+                      label: Text(
+                        isReviewPending
+                            ? '下書きを確認'
+                            : hasResumable
+                            ? 'つづきを掘る'
+                            : '深掘りする',
+                      ),
+                    ),
+                    if (hasAnswers) ...[
+                      const SizedBox(height: 20),
+                      const Text(
+                        '深掘りの記録',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final session in extraSessions) ...[
+                        _SessionHistoryTile(session: session),
+                        const SizedBox(height: 10),
+                      ],
                     ],
-                  ],
-                  if (older.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    const Text(
-                      'これまでのメモ',
-                      style:
-                          TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  ] else ...[
+                    // K5: 最新メモが主役（最初・最大）。S-01: 完了直後は静かなフェードイン。
+                    _CelebratedFadeIn(
+                      key: ValueKey('memo-$_celebrateCount-${latest.version}'),
+                      animate: _celebrateCount > 0,
+                      child: _MemoView(memo: latest, idea: idea),
                     ),
-                    const SizedBox(height: 8),
-                    for (final memo in older) ...[
-                      _OldMemoTile(
-                        memo: memo,
-                        idea: idea,
-                        onOpenBrief: () => _openBrief(memo: memo),
+                    const SizedBox(height: 14),
+                    // K5: CTAはメモの後へ降格し、トーンも落とす。
+                    FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: accentTonalFill(context),
+                        foregroundColor: accentText,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
-                      const SizedBox(height: 10),
+                      onPressed: _openDig,
+                      icon: Icon(
+                        isReviewPending
+                            ? Icons.fact_check_outlined
+                            : Icons.chat_bubble_outline,
+                        size: 19,
+                      ),
+                      label: Text(
+                        isReviewPending
+                            ? '下書きを確認'
+                            : hasResumable
+                            ? 'つづきを掘る'
+                            : 'もっと深掘り',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    // v0.2 項目5・6: メモがある時だけ出せる書き出し／名前候補。
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _openBrief,
+                            icon: const Icon(
+                              Icons.description_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('指示書'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _showNameCandidates(context),
+                            icon: const Icon(Icons.badge_outlined, size: 18),
+                            label: const Text('名前候補'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    // v0.5.0: 完成した企画書を Google ドキュメント化する。
+                    if (_google.isConfigured)
+                      OutlinedButton.icon(
+                        onPressed: _sendingToDrive
+                            ? null
+                            : () => _sendToDrive(latest),
+                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                        label: Text(
+                          _sendingToDrive ? '送信中…' : 'Googleドキュメントで開く',
+                        ),
+                      )
+                    else
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Theme.of(context)
+                              .colorScheme
+                              .onSurfaceVariant,
+                        ),
+                        onPressed: _sendingToDrive
+                            ? null
+                            : () => _sendToDrive(latest),
+                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                        label: Text(
+                          _sendingToDrive ? '送信中…' : 'Googleドキュメントで開く',
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    // v0.6.0: コンセプト＋コアピラー。決めると以降の深掘りがぶれない。
+                    if (idea.conceptSet != null)
+                      _ConceptView(
+                        conceptSet: idea.conceptSet!,
+                        onEdit: _openConcept,
+                      )
+                    else ...[
+                      OutlinedButton.icon(
+                        onPressed: _openConcept,
+                        icon: const Icon(Icons.lightbulb_outline, size: 18),
+                        label: const Text('コンセプトを決める'),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'コンセプトと柱を3つ決めると、これからの深掘りの質問とまとめがぶれにくくなります。',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.5,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (extraSessions.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      const Text(
+                        '深掘りの記録',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final session in extraSessions) ...[
+                        _SessionHistoryTile(session: session),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
+                    if (older.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      const Text(
+                        'これまでのメモ',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final memo in older) ...[
+                        _OldMemoTile(
+                          memo: memo,
+                          idea: idea,
+                          onOpenBrief: () => _openBrief(memo: memo),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                     ],
                   ],
                 ],
-              ],
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
-    ),
-  );
+    );
   }
 }
 
@@ -613,52 +630,51 @@ class _ConceptView extends StatelessWidget {
     return GlassCard(
       onTap: onEdit,
       child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.lightbulb_outline, size: 17),
+              const SizedBox(width: 6),
+              const Text(
+                'コンセプト',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+              ),
+              const Spacer(),
+              Icon(Icons.edit_outlined, size: 16, color: muted),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            conceptSet.concept,
+            style: const TextStyle(fontSize: 15, height: 1.6),
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < conceptSet.pillars.length; i++) ...[
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.lightbulb_outline, size: 17),
-                const SizedBox(width: 6),
-                const Text(
-                  'コンセプト',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                Text(
+                  '${i + 1}.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: accentTextColor(context),
+                  ),
                 ),
-                const Spacer(),
-                Icon(Icons.edit_outlined, size: 16, color: muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    conceptSet.pillars[i],
+                    style: const TextStyle(fontSize: 13, height: 1.5),
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              conceptSet.concept,
-              style: const TextStyle(fontSize: 15, height: 1.6),
-            ),
-            const SizedBox(height: 10),
-            for (var i = 0; i < conceptSet.pillars.length; i++) ...[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${i + 1}.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: accentTextColor(context),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      conceptSet.pillars[i],
-                      style: const TextStyle(fontSize: 13, height: 1.5),
-                    ),
-                  ),
-                ],
-              ),
-              if (i < conceptSet.pillars.length - 1)
-                const SizedBox(height: 4),
-            ],
+            if (i < conceptSet.pillars.length - 1) const SizedBox(height: 4),
           ],
-        ),
+        ],
+      ),
     );
   }
 }
@@ -746,7 +762,12 @@ class _MemoBody extends StatelessWidget {
     );
   }
 
-  Widget _row(String label, String value, Color labelColor, {bool last = false}) {
+  Widget _row(
+    String label,
+    String value,
+    Color labelColor, {
+    bool last = false,
+  }) {
     return Padding(
       padding: EdgeInsets.only(bottom: last ? 0 : 12),
       child: Column(
@@ -1282,7 +1303,7 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
                 ),
                 const SizedBox(height: 12),
                 if (waiting) ...[
-                  const LinearProgressIndicator(),
+                  const FlowingProgressLine(),
                   const SizedBox(height: 10),
                   Text(_loadingLabel()),
                   const SizedBox(height: 4),
@@ -1315,10 +1336,7 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
                   ),
                 ] else ...[
                   if (_fallbackNotice(source) case final notice?) ...[
-                    Text(
-                      notice,
-                      style: TextStyle(fontSize: 13, color: muted),
-                    ),
+                    Text(notice, style: TextStyle(fontSize: 13, color: muted)),
                     const SizedBox(height: 8),
                   ],
                   if (_copyNotice case final copyNotice?) ...[
@@ -1335,55 +1353,67 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
                     ),
                     const SizedBox(height: 8),
                   ],
-                  for (final name in names)
-                    Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        onTap: () => _copyName(name),
-                        borderRadius: BorderRadius.circular(12),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 6,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    name,
-                                    style: const TextStyle(fontSize: 16),
+                  FlowingCompletePulse(
+                    play: true,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final name in names)
+                          Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              onTap: () => _copyName(name),
+                              borderRadius: BorderRadius.circular(12),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 6,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          name,
+                                          style: const TextStyle(fontSize: 16),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: '$nameをコピー',
+                                        onPressed: () => _copyName(name),
+                                        icon: Icon(
+                                          Icons.copy,
+                                          size: 18,
+                                          color: muted,
+                                        ),
+                                      ),
+                                      TextButton(
+                                        onPressed: _applying
+                                            ? null
+                                            : () => _confirmApplyTitle(name),
+                                        child: Text(
+                                          'タイトルにする',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: accentText,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                IconButton(
-                                  tooltip: '$nameをコピー',
-                                  onPressed: () => _copyName(name),
-                                  icon: Icon(
-                                    Icons.copy,
-                                    size: 18,
-                                    color: muted,
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: _applying
-                                      ? null
-                                      : () => _confirmApplyTitle(name),
-                                  child: Text(
-                                    'タイトルにする',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: accentText,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                      ),
+                      ],
                     ),
+                  ),
                 ],
               ],
             );

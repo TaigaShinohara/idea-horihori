@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../ai_backend.dart';
 import '../models.dart';
 import '../store.dart';
+import '../widgets/flowing.dart';
 import '../widgets/glass.dart';
 
 /// v0.6.0: コンセプト＋コアピラー3つの定義・編集画面。
@@ -132,9 +133,9 @@ class _ConceptScreenState extends State<ConceptScreen>
       idea.conceptSet = previous;
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('保存できませんでした。もう一度お試しください。')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('保存できませんでした。もう一度お試しください。')));
     }
   }
 
@@ -160,18 +161,18 @@ class _ConceptScreenState extends State<ConceptScreen>
               ),
               const SizedBox(height: 16),
               if (_loading)
-                GlassCard(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const CircularProgressIndicator(),
-                      const SizedBox(height: 14),
-                      Text(
-                        _loadingLabel(),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 15),
-                      ),
-                    ],
+                FlowingThinking(
+                  child: GlassCard(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _loadingLabel(),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 15),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               else if (_error != null)
