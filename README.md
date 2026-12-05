@@ -10,3 +10,13 @@
 - 旧ChatGPT連携は終了しました。更新後の初回起動で、このアプリが端末に保存した旧連携の認証情報と送信同意の削除を試みます。削除を確認できない場合は設定から再試行できます。保存済みの企画メモと生成元の表示は引き続き利用できます。
 - [公式のChatGPT連携を検証するビルドと配布条件](docs/CHATGPT_OSS.md)
 - [設計](docs/DESIGN.md) · [引き継ぎ](docs/HANDOVER.md) · [端末AIの動作確認](docs/ONDEVICE_POC.md)
+
+## 署名
+
+Androidの debug / release は、このアプリ専用の鍵で署名する。鍵がない、または指紋が違う場合はビルドが止まる。Play App Signing を使う予定で、その場合この鍵はアップロード鍵になる。
+
+- 証明書 SHA-256: `dcd747782c03261bfba982b1ad34694f5f89c104c3e0e8c759134acfb4027bcd`
+- 1Password: `Developer` 保管庫の「idea-horihori / Android署名 / 現役」
+- 配置先（git 管理外）: `.local/idea-horihori.keystore` と `.local/signing.properties`
+
+別のマシンでは、項目の `keystore` を `.local/idea-horihori.keystore` に取り出し、`.local/signing.properties` に `storePassword`・`keyAlias`・`keyPassword`（storePassword と同じ値）を書く。

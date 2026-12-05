@@ -1,3 +1,5 @@
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -6,13 +8,25 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Dedicated keystore under the project's persistent .local/ (never the
-// default debug key: it is regenerated when the VM is replaced).
-val signingProps = Properties().apply {
-    val f = rootProject.file("../.local/signing.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
+// 専用署名鍵（.local/、git 管理外）。無い・指紋が違う場合はビルドを止める。
+// 復元手順は README の「署名」を参照。
+val keyRoot = rootProject.projectDir.parentFile
+val keystoreFile = keyRoot.resolve(".local/idea-horihori.keystore")
+val propsFile = keyRoot.resolve(".local/signing.properties")
+if (!keystoreFile.isFile || !propsFile.isFile) {
+    throw GradleException("Refusing to build: signing key not found. Restore it from 1Password.")
 }
-val hasDedicatedSigning = signingProps.getProperty("storeFile") != null
+val signingProps = Properties().apply { propsFile.inputStream().use { load(it) } }
+val expectedCertSha256 = "dcd747782c03261bfba982b1ad34694f5f89c104c3e0e8c759134acfb4027bcd"
+val actualCertSha256 = KeyStore.getInstance("PKCS12").run {
+    keystoreFile.inputStream().use { load(it, signingProps.getProperty("storePassword").toCharArray()) }
+    val cert = getCertificate(signingProps.getProperty("keyAlias"))
+        ?: throw GradleException("Refusing to build: signing key alias not found.")
+    MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
+}
+if (actualCertSha256 != expectedCertSha256) {
+    throw GradleException("Refusing to build: signing certificate is $actualCertSha256, expected $expectedCertSha256.")
+}
 
 android {
     namespace = "com.taigashinohara.horihori"
@@ -56,21 +70,17 @@ android {
     }
 
     signingConfigs {
-        if (hasDedicatedSigning) {
-            create("horihori") {
-                storeFile = rootProject.file(signingProps.getProperty("storeFile"))
-                storePassword = signingProps.getProperty("storePassword")
-                keyAlias = signingProps.getProperty("keyAlias")
-                keyPassword = signingProps.getProperty("keyPassword")
-            }
+        create("persistent") {
+            storeFile = keystoreFile
+            storePassword = signingProps.getProperty("storePassword")
+            keyAlias = signingProps.getProperty("keyAlias")
+            keyPassword = signingProps.getProperty("keyPassword")
         }
     }
 
     buildTypes {
         debug {
-            if (hasDedicatedSigning) {
-                signingConfig = signingConfigs.getByName("horihori")
-            }
+            signingConfig = signingConfigs.getByName("persistent")
         }
         release {
             // v0.5.3: R8 を明示的に無効化する。Flutter Gradle プラグインが
@@ -81,9 +91,7 @@ android {
             // 詳細: docs/ONDEVICE_NPE_INVESTIGATION.md
             isMinifyEnabled = false
             isShrinkResources = false
-            if (hasDedicatedSigning) {
-                signingConfig = signingConfigs.getByName("horihori")
-            }
+            signingConfig = signingConfigs.getByName("persistent")
         }
     }
 }

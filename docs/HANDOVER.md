@@ -32,7 +32,7 @@
 - `./build.sh` が、この作業マシン向けの再現手順。`JAVA_HOME`、`ANDROID_HOME`、`GRADLE_USER_HOME`、`FLUTTER_ROOT`、`HORIHORI_TOOLS_DIR` が既にあればそれを使い、無ければ従来のパスを使う。
 - iPhone の Google 戻りURLは `.local/dart-defines.env` の `GOOGLE_IOS_CLIENT_ID` があるときだけ、`.local/ios-google.xcconfig` に書き出す。
 - Macのデバッグ検証はFlutter SDK、JDK、Android SDKを用意し、`flutter build apk --debug --target-platform android-arm64` を使う。Flutter経由のGradleはリポジトリのwrapper指定に従う。
-- 署名： 専用キーストア `.local/horihori.keystore`（`.local/` は git 管理外。このマシン上で作業する場合はそのまま使える）
+- 署名： 専用キーストア `.local/idea-horihori.keystore`（2026-12-06 作成。`.local/` は git 管理外。復元手順は README の「署名」）。以前の `horihori.keystore` で署名した版には上書きインストールできない
 - APK のファイル名はドット1つだけ（例 `アイデアホリホリ_v0-6-3.apk`）
 
 ## 経緯メモ
