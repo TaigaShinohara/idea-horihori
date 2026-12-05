@@ -133,6 +133,7 @@ void main() {
     expect(find.text('企画メモを確認'), findsOneWidget);
     write.complete(false);
     await tester.pumpAndSettle();
+    await tapText(tester, '編集を続ける');
     expect(find.text('企画メモを確認'), findsOneWidget);
     expect(find.text('手入力と通知を1件試す'), findsOneWidget);
     preferences.rejectWrite = false;

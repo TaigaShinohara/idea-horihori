@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -254,6 +255,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
         _loading = false;
         _failure = null;
         _retryNotice = null;
+        _restoreInput(question);
       });
       return;
     }
@@ -290,8 +292,9 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       if (!_current(request)) return;
       setState(() {
         _question = generated;
-        _pulseQuestionId = generated?.id;
+        _pulseQuestionId = _pulseIdFor(generated);
         _returnedFromSettings = false;
+        _restoreInput(generated);
       });
     } on AiCancelled {
       return;
@@ -388,7 +391,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       _freeCtrl.clear();
       setState(() {
         _question = generated;
-        _pulseQuestionId = generated?.id;
+        _pulseQuestionId = _pulseIdFor(generated);
         _selectedChoice = null;
         _returnedFromSettings = false;
         _retryNotice = null;
@@ -418,6 +421,36 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
         });
       }
     }
+  }
+
+  /// 「できた」の灯りは AI が作った質問だけ。定型への切り替えでは灯さない。
+  String? _pulseIdFor(DigQuestion? q) =>
+      q == null || q.source == AnswerSource.local ? null : q.id;
+
+  /// 未送信の回答。戻る操作で画面が閉じても、同じ質問なら入力を戻す。
+  static final Expando<Map<String, ({String free, String? choice})>> _unsent =
+      Expando();
+
+  String _unsentKey(DigQuestion q) => '${idea.id}/${_session.id}/${q.id}';
+
+  void _rememberInput() {
+    final question = _question;
+    if (question == null) return;
+    (_unsent[widget.store] ??= {})[_unsentKey(question)] = (
+      free: _freeCtrl.text,
+      choice: _selectedChoice,
+    );
+  }
+
+  void _forgetInput(DigQuestion question) =>
+      _unsent[widget.store]?.remove(_unsentKey(question));
+
+  void _restoreInput(DigQuestion? question) {
+    if (question == null) return;
+    final saved = _unsent[widget.store]?[_unsentKey(question)];
+    if (saved == null) return;
+    _freeCtrl.text = saved.free;
+    _selectedChoice = saved.choice;
   }
 
   bool _sameQuestion(String a, String b) {
@@ -470,6 +503,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     }
     if (!mounted || _leaving) return;
     HapticFeedback.lightImpact();
+    _forgetInput(question);
     _unsavedDraft = null;
     _freeCtrl.clear();
     setState(() {
@@ -645,10 +679,38 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
         setState(() => _question = _session.pendingQuestion);
       }
     } catch (_) {
-      if (mounted) _showSaveError();
+      if (!mounted) return;
+      if (!leave) {
+        _showSaveError();
+      } else if (await _confirmDiscardReview() && mounted) {
+        _leaving = true;
+        Navigator.pop(context);
+      }
     } finally {
       if (mounted && !_leaving) setState(() => _saving = false);
     }
+  }
+
+  /// 保存に失敗し続けても閉じ込めないための出口。
+  Future<bool> _confirmDiscardReview() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('変更を保存できませんでした'),
+        content: const Text('破棄して戻ると、直した内容は失われます。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('編集を続ける'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('破棄して戻る'),
+          ),
+        ],
+      ),
+    );
+    return discard ?? false;
   }
 
   Future<void> _confirmReview() async {
@@ -957,202 +1019,49 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // R-03: 1行固定最小高さヘッダ（モード／現在値チップ／進捗）。
-                    // 留意1・M-01: Flexible + ellipsis と minHeight で狭幅・文字拡大時の溢れを防ぐ。
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Row(
-                        children: [
-                          if (displaySource != null)
-                            Flexible(child: _ModeBadge(source: displaySource))
-                          else
-                            const SizedBox(width: 4),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: _StyleViewpointChip(
-                                label:
-                                    '${_shortStyleLabel(widget.store.digStyle)}・${_session.viewpoint.label}',
-                                enabled: !_busy,
-                                onTap: _openOptionsSheet,
-                              ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // キーボードや大きな文字で高さが足りないときは、下部操作も
+                    // 本文と一緒にスクロールさせる。質問欄の木は変えない。
+                    final textScale =
+                        MediaQuery.textScalerOf(context).scale(14) / 14;
+                    final tight =
+                        constraints.maxHeight <
+                        240 + 120 * math.max(1.0, textScale);
+                    final actions = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 12),
+                        // P1-1 #3: ロード中も下部操作枠を維持し、毎問の縦ジャンプを防ぐ。
+                        if (_atOpeningCheckpoint) ...[
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: kButtonFill,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                            onPressed: primaryAction,
+                            child: const Text(
+                              'もう1問',
+                              style: TextStyle(fontSize: 16),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '$done / ${AppConfig.questionsPerSession}問',
-                            style: TextStyle(fontSize: 13, color: muted),
+                          const SizedBox(height: 8),
+                          FilledButton.tonal(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: accentTonalFill(context),
+                              foregroundColor: accentTextColor(context),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            onPressed:
+                                !_busy && _failure == null && canSummarize
+                                ? () => _summarize()
+                                : null,
+                            child: const Text('ここまでをまとめる'),
                           ),
-                        ],
-                      ),
-                    ),
-                    // v0.6.0: コンセプトが決まっているアイデアでは、掘りながら
-                    // いつでも見返せるよう上部に小さく固定表示する。
-                    if (idea.conceptSet != null) ...[
-                      const SizedBox(height: 10),
-                      _ConceptStrip(conceptSet: idea.conceptSet!),
-                    ],
-                    const SizedBox(height: 12),
-                    Expanded(
-                      child: _busy
-                          ? Center(
-                              child: FlowingThinking(
-                                child: GlassCard(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        _loadingLabel(),
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(fontSize: 15),
-                                      ),
-                                      if (!_saving && _phase != null) ...[
-                                        const SizedBox(height: 8),
-                                        TextButton(
-                                          onPressed: _useTemplate,
-                                          child: const Text('定型で続ける'),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            )
-                          : _failure != null
-                          ? Center(
-                              child: GlassCard(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      _failure!,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        height: 1.6,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    FilledButton(
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: kButtonFill,
-                                        foregroundColor: Colors.white,
-                                      ),
-                                      onPressed: _retry,
-                                      child: const Text('再開する'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            )
-                          : _question != null
-                          ? SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  AnimatedSwitcher(
-                                    duration: reduceMotion
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 220),
-                                    child: KeyedSubtree(
-                                      key: ValueKey(_question!.id),
-                                      child: FlowingCompletePulse(
-                                        play: _pulseQuestionId == _question!.id,
-                                        child: _questionCard(_question!),
-                                      ),
-                                    ),
-                                  ),
-                                  if (_retryNotice != null ||
-                                      _backend.lastRemoteError != null ||
-                                      _backend.lastChatGptError != null ||
-                                      fallbackReason != null) ...[
-                                    const SizedBox(height: 10),
-                                    _FallbackBanner(
-                                      message:
-                                          _retryNotice ??
-                                          _backend.lastChatGptError?.message ??
-                                          _backend.lastRemoteError?.message ??
-                                          fallbackReason!.message,
-                                      showSettings: showSettingsButton,
-                                      onOpenSettings: _openSettings,
-                                      showRetryAi: canRetryAi,
-                                      onRetryAi: _retryQuestionWithAi,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            )
-                          : _atOpeningCheckpoint
-                          ? Center(
-                              child: SingleChildScrollView(
-                                child: _OpeningCheckpointCard(
-                                  answers: _session.answers,
-                                ),
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                    const SizedBox(height: 12),
-                    // P1-1 #3: ロード中も下部操作枠を維持し、毎問の縦ジャンプを防ぐ。
-                    if (_atOpeningCheckpoint) ...[
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: kButtonFill,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        onPressed: primaryAction,
-                        child: const Text(
-                          'もう1問',
-                          style: TextStyle(fontSize: 16),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      FilledButton.tonal(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: accentTonalFill(context),
-                          foregroundColor: accentTextColor(context),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                        onPressed: !_busy && _failure == null && canSummarize
-                            ? () => _summarize()
-                            : null,
-                        child: const Text('ここまでをまとめる'),
-                      ),
-                      const SizedBox(height: 2),
-                      Center(
-                        child: TextButton(
-                          onPressed:
-                              !_busy &&
-                                  _failure == null &&
-                                  canUndoLastAnswer(_session)
-                              ? _undo
-                              : null,
-                          child: const Text('1問もどる'),
-                        ),
-                      ),
-                    ] else ...[
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: kButtonFill,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        onPressed: primaryAction,
-                        child: const Text(
-                          '答える',
-                          style: TextStyle(fontSize: 16),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          Flexible(
+                          const SizedBox(height: 2),
+                          Center(
                             child: TextButton(
                               onPressed:
                                   !_busy &&
@@ -1163,19 +1072,120 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                               child: const Text('1問もどる'),
                             ),
                           ),
-                          Flexible(
-                            child: TextButton(
-                              onPressed:
-                                  !_busy && _failure == null && canSummarize
-                                  ? () => _summarize()
-                                  : null,
-                              child: const Text('いったんまとめる'),
+                        ] else ...[
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: kButtonFill,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                            onPressed: primaryAction,
+                            child: const Text(
+                              '答える',
+                              style: TextStyle(fontSize: 16),
                             ),
                           ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              Flexible(
+                                child: TextButton(
+                                  onPressed:
+                                      !_busy &&
+                                          _failure == null &&
+                                          canUndoLastAnswer(_session)
+                                      ? _undo
+                                      : null,
+                                  child: const Text('1問もどる'),
+                                ),
+                              ),
+                              Flexible(
+                                child: TextButton(
+                                  onPressed:
+                                      !_busy && _failure == null && canSummarize
+                                      ? () => _summarize()
+                                      : null,
+                                  child: const Text('いったんまとめる'),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
-                      ),
-                    ],
-                  ],
+                      ],
+                    );
+                    final header = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // R-03: 1行固定最小高さヘッダ（モード／現在値チップ／進捗）。
+                        // 留意1・M-01: Flexible + ellipsis と minHeight で狭幅・文字拡大時の溢れを防ぐ。
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Row(
+                            children: [
+                              if (displaySource != null)
+                                Flexible(
+                                  child: _ModeBadge(source: displaySource),
+                                )
+                              else
+                                const SizedBox(width: 4),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: _StyleViewpointChip(
+                                    label:
+                                        '${_shortStyleLabel(widget.store.digStyle)}・${_session.viewpoint.label}',
+                                    enabled: !_busy,
+                                    onTap: _openOptionsSheet,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '$done / ${AppConfig.questionsPerSession}問',
+                                style: TextStyle(fontSize: 13, color: muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // v0.6.0: コンセプトが決まっているアイデアでは、掘りながら
+                        // いつでも見返せるよう上部に小さく固定表示する。
+                        if (idea.conceptSet != null) ...[
+                          const SizedBox(height: 10),
+                          _ConceptStrip(conceptSet: idea.conceptSet!),
+                        ],
+                        const SizedBox(height: 12),
+                      ],
+                    );
+                    // 高さが足りる間は見出しと操作欄を固定し、足りないときだけ一緒に
+                    // スクロールする。key は切り替え時に入力欄を作り直さないため。
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!tight) header,
+                        Expanded(
+                          key: const ValueKey('dig-body'),
+                          child: CustomScrollView(
+                            slivers: [
+                              if (tight) SliverToBoxAdapter(child: header),
+                              KeyedSubtree(
+                                key: const ValueKey('dig-content'),
+                                child: _contentSliver(
+                                  reduceMotion: reduceMotion,
+                                  fallbackReason: fallbackReason,
+                                  showSettingsButton: showSettingsButton,
+                                  canRetryAi: canRetryAi,
+                                ),
+                              ),
+                              if (tight) SliverToBoxAdapter(child: actions),
+                            ],
+                          ),
+                        ),
+                        if (!tight) actions,
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -1183,6 +1193,115 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+
+  Widget _contentSliver({
+    required bool reduceMotion,
+    required FallbackReason? fallbackReason,
+    required bool showSettingsButton,
+    required bool canRetryAi,
+  }) {
+    Widget centered(Widget child) =>
+        SliverFillRemaining(hasScrollBody: false, child: Center(child: child));
+    if (_busy) {
+      return centered(
+        FlowingThinking(
+          child: GlassCard(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const FlowingReducedProgress(),
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Text(
+                    _loadingLabel(),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 15),
+                  ),
+                ),
+                if (!_saving && _phase != null) ...[
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _useTemplate,
+                    child: const Text('定型で続ける'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    if (_failure != null) {
+      return centered(
+        GlassCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _failure!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, height: 1.6),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: kButtonFill,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: _retry,
+                child: const Text('再開する'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final question = _question;
+    if (question != null) {
+      return SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AnimatedSwitcher(
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              child: KeyedSubtree(
+                key: ValueKey(question.id),
+                child: FlowingCompletePulse(
+                  play: _pulseQuestionId == question.id,
+                  onStarted: () => _pulseQuestionId = null,
+                  child: _questionCard(question),
+                ),
+              ),
+            ),
+            if (_retryNotice != null ||
+                _backend.lastRemoteError != null ||
+                _backend.lastChatGptError != null ||
+                fallbackReason != null) ...[
+              const SizedBox(height: 10),
+              _FallbackBanner(
+                message:
+                    _retryNotice ??
+                    _backend.lastChatGptError?.message ??
+                    _backend.lastRemoteError?.message ??
+                    fallbackReason!.message,
+                showSettings: showSettingsButton,
+                onOpenSettings: _openSettings,
+                showRetryAi: canRetryAi,
+                onRetryAi: _retryQuestionWithAi,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    if (_atOpeningCheckpoint) {
+      return centered(_OpeningCheckpointCard(answers: _session.answers));
+    }
+    return const SliverToBoxAdapter(child: SizedBox.shrink());
   }
 
   Widget _questionCard(DigQuestion q) {
@@ -1227,6 +1346,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                         _selectedChoice = selected ? c : null;
                         if (selected) _freeCtrl.clear();
                       });
+                      _rememberInput();
                     },
                   ),
                 )
@@ -1242,9 +1362,12 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
               context,
               hintText: '自分の言葉で書いても大丈夫です',
             ),
-            onChanged: (_) => setState(() {
-              if (_freeCtrl.text.trim().isNotEmpty) _selectedChoice = null;
-            }),
+            onChanged: (_) {
+              setState(() {
+                if (_freeCtrl.text.trim().isNotEmpty) _selectedChoice = null;
+              });
+              _rememberInput();
+            },
           ),
           if (_openingTurn) ...[
             const SizedBox(height: 8),

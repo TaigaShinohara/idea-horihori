@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:horihori/widgets/flowing.dart';
+import 'package:horihori/widgets/glass.dart';
 
 Widget _wrap(Widget child, {bool reducedMotion = false, bool dark = false}) {
   return MaterialApp(
@@ -31,12 +33,83 @@ void main() {
       expect(kFlowingFlowPeriod, const Duration(milliseconds: 2400));
       expect(kFlowingCompleteDuration, const Duration(milliseconds: 1800));
     });
-
-    test('グロー不透明度はライト55%／ダーク70%', () async {
-      // flowingGlowPeak は BuildContext 依存のため、ウィジェット側で確認する。
-      expect(kFlowingPrimary, isNotEmpty);
-    });
   });
+
+  testWidgets('グロー不透明度はライト55%／ダーク70%', (tester) async {
+    for (final (dark, expected) in [(false, 0.55), (true, 0.70)]) {
+      double? peak;
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) {
+              peak = flowingGlowPeak(context);
+              return const SizedBox();
+            },
+          ),
+          dark: dark,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(peak, expected);
+    }
+  });
+
+  testWidgets('FlowingCompletePulse は灯っている間も子を作り直さず、フォーカスを保つ', (tester) async {
+    await tester.pumpWidget(
+      _wrap(const FlowingCompletePulse(play: true, child: TextField())),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    final before = tester.state<EditableTextState>(find.byType(EditableText));
+    await tester.tap(find.byType(TextField));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    final after = tester.state<EditableTextState>(find.byType(EditableText));
+    expect(identical(before, after), isTrue);
+    expect(after.widget.focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  for (final (name, build) in <(String, Widget Function(Widget))>[
+    ('FlowingThinking', (child) => FlowingThinking(child: child)),
+    (
+      'FlowingCompletePulse',
+      (child) => FlowingCompletePulse(play: true, child: child),
+    ),
+  ]) {
+    testWidgets('$name は半透明カードの本文の面に色を重ねない', (tester) async {
+      const card = GlassCard(child: SizedBox(width: 200, height: 80));
+      Future<List<int>> centerPixel(Widget child) async {
+        final key = GlobalKey();
+        await tester.pumpWidget(
+          _wrap(
+            RepaintBoundary(
+              key: key,
+              child: ColoredBox(
+                color: Colors.white,
+                child: Padding(padding: const EdgeInsets.all(40), child: child),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        final boundary =
+            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        return (await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final data = (await image.toByteData())!;
+          final offset =
+              (image.height ~/ 2 * image.width + image.width ~/ 2) * 4;
+          final pixel = [for (var i = 0; i < 4; i++) data.getUint8(offset + i)];
+          image.dispose();
+          return pixel;
+        }))!;
+      }
+
+      final plain = await centerPixel(card);
+      await tester.pumpWidget(const SizedBox());
+      expect(await centerPixel(build(card)), plain);
+    });
+  }
 
   testWidgets('FlowingThinking は中身を表示し、流れ続けても壊れない', (tester) async {
     await tester.pumpWidget(_wrap(const FlowingThinking(child: Text('考え中'))));

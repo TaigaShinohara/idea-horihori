@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -51,8 +50,80 @@ LinearGradient _flowingGradient(
   );
 }
 
+/// 中身の外側にだけ柔らかいグローを描く。[GlassCard] は半透明なので、
+/// 背後に面で塗ると本文の面まで色が付く。角丸の内側は切り抜く。
+void _paintOuterGlow(Canvas canvas, RRect body, Gradient gradient) {
+  final bounds = body.outerRect.inflate(48);
+  canvas.save();
+  canvas.clipPath(
+    Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(bounds)
+      ..addRRect(body),
+  );
+  canvas.drawRRect(
+    body,
+    Paint()
+      ..shader = gradient.createShader(body.outerRect)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16),
+  );
+  canvas.restore();
+}
+
+/// 縁（[ring] 幅）と外側グローを描く。中身の上に重ねるが、内側は塗らない。
+class _FlowingEdgePainter extends CustomPainter {
+  const _FlowingEdgePainter({
+    required this.borderRadius,
+    required this.glow,
+    this.edge,
+    this.ring = 0,
+  });
+
+  final BorderRadius borderRadius;
+  final Gradient glow;
+  final Gradient? edge;
+  final double ring;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final outer = borderRadius.toRRect(Offset.zero & size);
+    _paintOuterGlow(canvas, outer, glow);
+    if (edge case final edge?) {
+      canvas.drawDRRect(
+        outer,
+        outer.deflate(ring),
+        Paint()..shader = edge.createShader(outer.outerRect),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FlowingEdgePainter old) =>
+      old.glow != glow || old.edge != edge || old.borderRadius != borderRadius;
+}
+
+/// 「動きを減らす」設定では流れが止まり、静止した縁だけでは生成中と
+/// 分からない。その場合に限り、標準の進行表示を添える。
+class FlowingReducedProgress extends StatelessWidget {
+  const FlowingReducedProgress({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!MediaQuery.of(context).disableAnimations) {
+      return const SizedBox.shrink();
+    }
+    return const Padding(
+      padding: EdgeInsets.only(bottom: 12),
+      child: SizedBox.square(
+        dimension: 24,
+        child: CircularProgressIndicator(strokeWidth: 3, color: kAccent),
+      ),
+    );
+  }
+}
+
 /// 「考えている」合図：中身（カード）の縁をグラデーションがゆっくり流れ、
-/// 背後に柔らかいグローが灯る。生成中だけマウントして使う。
+/// 外側に柔らかいグローが灯る。生成中だけマウントして使う。
 /// 「動きを減らす」設定では流れを止め、静止グラデーションにする。
 class FlowingThinking extends StatefulWidget {
   const FlowingThinking({
@@ -100,33 +171,14 @@ class _FlowingThinkingState extends State<FlowingThinking>
       child: widget.child,
       builder: (context, child) {
         final turns = reduced ? 0.3 : _controller.value;
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(
-              child: ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: widget.borderRadius,
-                    gradient: _flowingGradient(
-                      kFlowingPrimary,
-                      turns,
-                      alpha: glowAlpha,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                borderRadius: widget.borderRadius,
-                gradient: _flowingGradient(kFlowingPrimary, turns),
-              ),
-              child: child,
-            ),
-          ],
+        return CustomPaint(
+          foregroundPainter: _FlowingEdgePainter(
+            borderRadius: widget.borderRadius,
+            glow: _flowingGradient(kFlowingPrimary, turns, alpha: glowAlpha),
+            edge: _flowingGradient(kFlowingPrimary, turns),
+            ring: 2,
+          ),
+          child: Padding(padding: const EdgeInsets.all(2), child: child),
         );
       },
     );
@@ -179,10 +231,17 @@ class _FlowingProgressLineState extends State<FlowingProgressLine>
   @override
   Widget build(BuildContext context) {
     final reduced = MediaQuery.of(context).disableAnimations;
+    if (reduced) {
+      return LinearProgressIndicator(
+        minHeight: widget.height,
+        color: kAccent,
+        borderRadius: BorderRadius.circular(widget.height / 2),
+      );
+    }
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
-        final t = reduced ? 0.0 : _controller.value;
+        final t = _controller.value;
         return ClipRRect(
           borderRadius: BorderRadius.circular(widget.height / 2),
           child: SizedBox(
@@ -190,9 +249,7 @@ class _FlowingProgressLineState extends State<FlowingProgressLine>
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: reduced
-                      ? kFlowingPrimary
-                      : [...kFlowingPrimary, ...kFlowingPrimary],
+                  colors: [...kFlowingPrimary, ...kFlowingPrimary],
                   tileMode: TileMode.repeated,
                   transform: _FlowShift(t),
                 ),
@@ -205,18 +262,21 @@ class _FlowingProgressLineState extends State<FlowingProgressLine>
   }
 }
 
-/// 「できた」合図：結果が現れた直後に1回だけ、背後のグローが
-/// 緑のグラデーションで灯って静かへ戻る。[play] が false の間は
-/// 何も足さない（中身だけを描く）。
+/// 「できた」合図：結果が現れた直後に1回だけ、外側のグローが
+/// 緑のグラデーションで灯って静かへ戻る。灯りの有無で階層は変えない
+/// （中の入力欄のフォーカスを保つ）。灯し始めたら [onStarted] を呼ぶので、
+/// 呼び出し側はそこで [play] の条件を下ろし、作り直しで灯し直さない。
 class FlowingCompletePulse extends StatefulWidget {
   const FlowingCompletePulse({
     super.key,
     required this.play,
     required this.child,
-    this.borderRadius = const BorderRadius.all(Radius.circular(22)),
+    this.borderRadius = const BorderRadius.all(Radius.circular(20)),
+    this.onStarted,
   });
 
   final bool play;
+  final VoidCallback? onStarted;
   final Widget child;
   final BorderRadius borderRadius;
 
@@ -247,6 +307,7 @@ class _FlowingCompletePulseState extends State<FlowingCompletePulse>
   void _maybeStart() {
     if (_started || !widget.play) return;
     _started = true;
+    widget.onStarted?.call();
     if (!MediaQuery.of(context).disableAnimations) {
       _controller.forward();
     }
@@ -274,28 +335,18 @@ class _FlowingCompletePulseState extends State<FlowingCompletePulse>
       child: widget.child,
       builder: (context, child) {
         final factor = _factor;
-        if (factor <= 0) return child!;
-        final alpha = flowingGlowPeak(context) * 0.8 * factor;
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(
-              child: ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: widget.borderRadius,
-                    gradient: _flowingGradient(
-                      kFlowingAccent,
-                      0.15,
-                      alpha: alpha,
-                    ),
+        return CustomPaint(
+          foregroundPainter: factor <= 0
+              ? null
+              : _FlowingEdgePainter(
+                  borderRadius: widget.borderRadius,
+                  glow: _flowingGradient(
+                    kFlowingAccent,
+                    0.15,
+                    alpha: flowingGlowPeak(context) * 0.8 * factor,
                   ),
                 ),
-              ),
-            ),
-            child!,
-          ],
+          child: child,
         );
       },
     );
