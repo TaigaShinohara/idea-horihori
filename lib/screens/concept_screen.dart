@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../ai_backend.dart';
@@ -32,6 +33,17 @@ class _ConceptScreenState extends State<ConceptScreen>
   bool _saving = false;
   String? _error;
   AnswerSource? _draftSource;
+
+  /// 最後に保存済みの値か AI の下書きで埋めた内容。ここから変われば手修正あり。
+  List<String> _baseline = const ['', '', '', ''];
+  bool _confirming = false;
+
+  List<String> get _fields => [
+    _conceptController.text,
+    for (final c in _pillarControllers) c.text,
+  ];
+
+  bool get _dirty => !listEquals(_fields, _baseline);
 
   Idea get idea => widget.idea;
 
@@ -78,6 +90,60 @@ class _ConceptScreenState extends State<ConceptScreen>
       _pillarControllers[i].text = i < set.pillars.length ? set.pillars[i] : '';
     }
     _draftSource = set.source;
+    _baseline = _fields;
+  }
+
+  Future<bool> _confirm({
+    required String title,
+    required String message,
+    required String action,
+  }) async {
+    if (_confirming) return false;
+    _confirming = true;
+    try {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('編集を続ける'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(action),
+            ),
+          ],
+        ),
+      );
+      return ok ?? false;
+    } finally {
+      _confirming = false;
+    }
+  }
+
+  Future<void> _regenerate() async {
+    if (_dirty) {
+      final ok = await _confirm(
+        title: '作り直しますか？',
+        message: '直した内容は、新しい下書きに置き換わります。',
+        action: '作り直す',
+      );
+      if (!ok || !mounted) return;
+    }
+    await _generate();
+  }
+
+  Future<void> _confirmLeave() async {
+    if (_saving) return;
+    final ok = await _confirm(
+      title: '編集内容を破棄しますか？',
+      message: '保存していない内容は失われます。',
+      action: '破棄する',
+    );
+    if (ok && mounted) Navigator.pop(context);
   }
 
   Future<void> _generate() async {
@@ -94,6 +160,9 @@ class _ConceptScreenState extends State<ConceptScreen>
         _fill(draft);
         _error = _backend.lastChatGptError?.message;
       });
+    } on AiCancelled {
+      if (!mounted) return;
+      setState(() => _error = '下書きづくりを中断しました。');
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = '下書きを作れませんでした。通信状態を確認して、もう一度お試しください。');
@@ -141,129 +210,145 @@ class _ConceptScreenState extends State<ConceptScreen>
 
   @override
   Widget build(BuildContext context) {
-    return GlassBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('コンセプト'),
+    return PopScope<bool>(
+      canPop: !_dirty && !_saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_confirmLeave());
+      },
+      child: GlassBackground(
+        child: Scaffold(
           backgroundColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-        ),
-        body: SafeArea(
-          top: false,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              Text(
-                '「${idea.title}」の芯を決めます。保存したコンセプトとピラーは、これからの深掘りの質問とまとめに使われます。',
-                style: const TextStyle(fontSize: 14, height: 1.6),
-              ),
-              const SizedBox(height: 16),
-              if (_loading)
-                FlowingThinking(
-                  child: GlassCard(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _loadingLabel(),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 15),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else if (_error != null)
-                GlassCard(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 14, height: 1.6),
+          appBar: AppBar(
+            title: const Text('コンセプト'),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+          ),
+          body: SafeArea(
+            top: false,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                Text(
+                  '「${idea.title}」の芯を決めます。保存したコンセプトとピラーは、これからの深掘りの質問とまとめに使われます。',
+                  style: const TextStyle(fontSize: 14, height: 1.6),
+                ),
+                const SizedBox(height: 16),
+                if (_loading)
+                  FlowingThinking(
+                    child: GlassCard(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const FlowingReducedProgress(),
+                          Semantics(
+                            container: true,
+                            liveRegion: true,
+                            child: Text(
+                              _loadingLabel(),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 15),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: kButtonFill,
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: _generate,
-                        child: const Text('もう一度試す'),
+                    ),
+                  )
+                else ...[
+                  // 失敗や中断でも、入力と保存はそのまま使えるようにする。
+                  if (_error != null) ...[
+                    GlassCard(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _error!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 14, height: 1.6),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: _regenerate,
+                            child: const Text('もう一度試す'),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  const Text(
+                    'コンセプト',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                   ),
-                )
-              else ...[
-                const Text(
-                  'コンセプト',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _conceptController,
-                  maxLines: 3,
-                  minLines: 1,
-                  maxLength: 120,
-                  decoration: const InputDecoration(
-                    hintText: '誰に・何を届ける企画か、1文で',
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: 8),
-                for (var i = 0; i < 3; i++) ...[
-                  Text(
-                    'コアピラー ${i + 1}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
+                  const SizedBox(height: 8),
+                  Semantics(
+                    label: 'コンセプト',
+                    child: TextField(
+                      controller: _conceptController,
+                      maxLines: 3,
+                      minLines: 1,
+                      maxLength: 120,
+                      decoration: const InputDecoration(
+                        hintText: '誰に・何を届ける企画か、1文で',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (_) => setState(() {}),
                     ),
                   ),
                   const SizedBox(height: 8),
-                  TextField(
-                    controller: _pillarControllers[i],
-                    maxLines: 2,
-                    minLines: 1,
-                    maxLength: 60,
-                    decoration: const InputDecoration(
-                      hintText: 'コンセプトを支える柱を短く',
-                      border: OutlineInputBorder(),
+                  for (var i = 0; i < 3; i++) ...[
+                    Text(
+                      'コアピラー ${i + 1}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                    onChanged: (_) => setState(() {}),
+                    const SizedBox(height: 8),
+                    Semantics(
+                      label: 'コアピラー ${i + 1}',
+                      child: TextField(
+                        controller: _pillarControllers[i],
+                        maxLines: 2,
+                        minLines: 1,
+                        maxLength: 60,
+                        decoration: const InputDecoration(
+                          hintText: 'コンセプトを支える柱を短く',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (_draftSource != null) ...[
+                    Text(
+                      '下書き: ${_draftSource!.label}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: _regenerate,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('AIに作り直してもらう'),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kButtonFill,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    onPressed: _canSave ? _save : null,
+                    child: Text(_saving ? '保存中…' : '保存する'),
+                  ),
                 ],
-                if (_draftSource != null) ...[
-                  Text(
-                    '下書き: ${_draftSource!.label}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                OutlinedButton.icon(
-                  onPressed: _generate,
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('AIに作り直してもらう'),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: kButtonFill,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
-                  onPressed: _canSave ? _save : null,
-                  child: Text(_saving ? '保存中…' : '保存する'),
-                ),
               ],
-            ],
+            ),
           ),
         ),
       ),

@@ -232,6 +232,8 @@ class HomeScreen extends StatelessWidget {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // 下フリックは PopScope を通らず保存中でも閉じてしまうため使わない。
+      enableDrag: false,
       backgroundColor: Colors.transparent,
       builder: (_) => _QuickAddSheet(store: store),
     );
@@ -300,8 +302,14 @@ class _QuickAddSheet extends StatefulWidget {
 }
 
 class _QuickAddSheetState extends State<_QuickAddSheet> {
-  final _title = TextEditingController();
-  final _note = TextEditingController();
+  /// 保存前に閉じた入力。次にシートを開いたとき戻す。
+  static final Expando<(String, String)> _unsent = Expando();
+
+  late final _title = TextEditingController(
+    text: _unsent[widget.store]?.$1,
+  );
+  late final _note = TextEditingController(text: _unsent[widget.store]?.$2);
+  bool _stored = false;
   bool _saving = false;
   String? _error;
 
@@ -313,6 +321,8 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     });
     try {
       await widget.store.addIdea(_title.text, _note.text);
+      _stored = true;
+      _unsent[widget.store] = null;
       HapticFeedback.lightImpact();
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         Navigator.pop(context);
@@ -329,6 +339,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
 
   @override
   void dispose() {
+    if (!_stored) _unsent[widget.store] = (_title.text, _note.text);
     _title.dispose();
     _note.dispose();
     super.dispose();

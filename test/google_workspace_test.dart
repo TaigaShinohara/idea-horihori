@@ -545,11 +545,47 @@ void main() {
         const Offset(0, -100),
       );
       await tester.tap(find.text('Googleドキュメントで開く'));
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('送る'));
+      await tester.pumpAndSettle();
       expect(find.text('Googleドキュメントを作成しました'), findsOneWidget);
       expect(find.textContaining('アイデアホリホリ 企画書 v2'), findsWidgets);
       expect(find.text('開く'), findsOneWidget);
+    });
+
+    testWidgets('詳細: 送る前に内容を示し、取り消せば何も送らない', (tester) async {
+      var requests = 0;
+      final gateway = _FakeGateway()..silentToken = 'tok';
+      final service = GoogleWorkspaceService(
+        config: _configured,
+        gateway: gateway,
+        httpClient: MockClient((_) async {
+          requests++;
+          return _jsonResponse({'id': 'doc-1', 'name': 'x'});
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DetailScreen(
+            store: newStore(),
+            idea: _ideaWithMemo(),
+            googleService: service,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.dragUntilVisible(
+        find.text('Googleドキュメントで開く'),
+        find.byType(ListView),
+        const Offset(0, -100),
+      );
+      await tester.tap(find.text('Googleドキュメントで開く'));
+      await tester.pumpAndSettle();
+      expect(find.text('Google ドライブに送りますか？'), findsOneWidget);
+      expect(find.textContaining('・企画メモ'), findsOneWidget);
+      await tester.tap(find.text('キャンセル'));
+      await tester.pumpAndSettle();
+      expect(requests, 0);
     });
   });
 }

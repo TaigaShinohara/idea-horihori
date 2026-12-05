@@ -192,6 +192,8 @@ class _DetailScreenState extends State<DetailScreen> {
       );
       return;
     }
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (!await _confirmDriveSend(memo) || !mounted || _sendingToDrive) return;
     setState(() => _sendingToDrive = true);
     try {
       final doc = await _google.sendPlanToDrive(idea, memo: memo);
@@ -246,6 +248,44 @@ class _DetailScreenState extends State<DetailScreen> {
     } finally {
       if (mounted) setState(() => _sendingToDrive = false);
     }
+  }
+
+  /// 端末の外へ出る内容を示して、本人の了承を取る。
+  /// 項目は buildPlanDocument が書き出すものと揃える。
+  Future<bool> _confirmDriveSend(PlanMemo memo) async {
+    final input = memo.input;
+    final answers =
+        input?.answersFor(idea) ??
+        [for (final s in idea.sessions) ...s.answers];
+    final items = [
+      'タイトル「${input?.title ?? idea.title}」',
+      '企画メモ v${memo.version}',
+      if (idea.conceptSet != null) 'コンセプトと柱',
+      if (input != null && input.note.isNotEmpty) '元メモ',
+      if (answers.isNotEmpty) '深掘りの質問と回答（${answers.length}件）',
+    ];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Google ドライブに送りますか？'),
+        scrollable: true,
+        content: Text(
+          '次の内容で Google ドキュメントを作ります。\n\n'
+          '${items.map((item) => '・$item').join('\n')}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('キャンセル'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('送る'),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
   }
 
   void _showSaveError() => ScaffoldMessenger.of(
@@ -1143,6 +1183,9 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
   Timer? _copyNoticeTimer;
   bool _applying = false;
 
+  /// 次に出る候補一覧で「できた」を灯すか。灯し始めたら下ろす。
+  bool _pulsePending = true;
+
   @override
   void initState() {
     super.initState();
@@ -1181,6 +1224,7 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
       _phase = null;
       _copyNotice = null;
       _names = names;
+      _pulsePending = true;
     });
   }
 
@@ -1305,7 +1349,11 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
                 if (waiting) ...[
                   const FlowingProgressLine(),
                   const SizedBox(height: 10),
-                  Text(_loadingLabel()),
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(_loadingLabel()),
+                  ),
                   const SizedBox(height: 4),
                   Align(
                     alignment: Alignment.centerRight,
@@ -1354,7 +1402,12 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
                     const SizedBox(height: 8),
                   ],
                   FlowingCompletePulse(
-                    play: true,
+                    // 定型や失敗後の代替では灯さない。
+                    play:
+                        _pulsePending &&
+                        source != null &&
+                        source != AnswerSource.local,
+                    onStarted: () => _pulsePending = false,
                     borderRadius: BorderRadius.circular(14),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -1375,35 +1428,45 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
                                     horizontal: 6,
                                     vertical: 6,
                                   ),
-                                  child: Row(
+                                  // 幅が足りなければ操作を次の行へ送り、
+                                  // 名前の表示幅を保つ。
+                                  child: Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
-                                      Expanded(
-                                        child: Text(
-                                          name,
-                                          style: const TextStyle(fontSize: 16),
-                                        ),
+                                      Text(
+                                        name,
+                                        style: const TextStyle(fontSize: 16),
                                       ),
-                                      IconButton(
-                                        tooltip: '$nameをコピー',
-                                        onPressed: () => _copyName(name),
-                                        icon: Icon(
-                                          Icons.copy,
-                                          size: 18,
-                                          color: muted,
-                                        ),
-                                      ),
-                                      TextButton(
-                                        onPressed: _applying
-                                            ? null
-                                            : () => _confirmApplyTitle(name),
-                                        child: Text(
-                                          'タイトルにする',
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            color: accentText,
+                                      Wrap(
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          IconButton(
+                                            tooltip: '$nameをコピー',
+                                            onPressed: () => _copyName(name),
+                                            icon: Icon(
+                                              Icons.copy,
+                                              size: 18,
+                                              color: muted,
+                                            ),
                                           ),
-                                        ),
+                                          TextButton(
+                                            onPressed: _applying
+                                                ? null
+                                                : () =>
+                                                      _confirmApplyTitle(name),
+                                            child: Text(
+                                              'タイトルにする',
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                color: accentText,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
