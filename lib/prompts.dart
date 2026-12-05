@@ -565,6 +565,8 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
     final j = extractJson(text);
     if (j == null) return null;
     if (reviewDraft) {
+      // `{}` や `{"error":...}` を、全欄空の下書きとして成功にしない。
+      if (!_draftFields.any(j.containsKey)) return null;
       final values = <String, String>{};
       for (final key in _draftFields) {
         final raw = j[key];

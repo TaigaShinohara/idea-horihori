@@ -53,6 +53,9 @@ class _FakeGateway implements GoogleAccountGateway {
   }
 
   @override
+  Future<void> clearAccessToken(String token) async {}
+
+  @override
   Future<String?> accessToken({required bool interactive}) async {
     tokenCalls.add(interactive);
     return interactive ? interactiveToken : silentToken;
