@@ -203,6 +203,9 @@ class PlanMemo {
   final String how;
   final String nextStep;
   final DateTime createdAt;
+
+  /// 保存データに日時が無く、読み込み時の時刻で埋めたもの。保存はしない。
+  final bool createdAtUnknown;
   final int version;
   final AnswerSource? source;
   final MemoInput? input;
@@ -221,6 +224,7 @@ class PlanMemo {
     required this.nextStep,
     required this.createdAt,
     required this.version,
+    this.createdAtUnknown = false,
     this.ease,
     this.spark,
     this.source,
@@ -248,6 +252,7 @@ class PlanMemo {
     how: how ?? this.how,
     nextStep: nextStep ?? this.nextStep,
     createdAt: createdAt ?? this.createdAt,
+    createdAtUnknown: createdAt == null && createdAtUnknown,
     version: version ?? this.version,
     ease: ease ?? this.ease,
     spark: spark ?? this.spark,
@@ -295,6 +300,8 @@ class PlanMemo {
     nextStep: j['nextStep'] as String? ?? '',
     createdAt:
         DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
+    createdAtUnknown:
+        DateTime.tryParse(j['createdAt'] as String? ?? '') == null,
     version: (j['version'] as num?)?.toInt() ?? 1,
     ease: fitnessValueOrNull(j['ease']),
     spark: fitnessValueOrNull(j['spark']),
@@ -377,6 +384,39 @@ String fitnessDots(int value) {
   return '●' * v + '○' * (3 - v);
 }
 
+/// 値があるのに型が合わない項目の数。無い項目と null は旧データとして数えない。
+/// 既定値で読むと上書き保存で消えるため、呼び出し側で原文を退避する。
+int _typeErrors(Object? raw, Map<String, bool Function(Object)> checks) {
+  if (raw is! Map) return 0;
+  var errors = 0;
+  checks.forEach((key, isValid) {
+    final value = raw[key];
+    if (value != null && !isValid(value)) errors++;
+  });
+  return errors;
+}
+
+bool _isString(Object value) => value is String;
+bool _isBool(Object value) => value is bool;
+bool _isNum(Object value) => value is num;
+bool _isDate(Object value) =>
+    value is String && DateTime.tryParse(value) != null;
+
+int _answerTypeErrors(Object? raw) => _typeErrors(raw, {
+  'source': _isString,
+  'axis': _isString,
+  'undecided': _isBool,
+});
+
+int _memoTypeErrors(Object? raw) => _typeErrors(raw, {
+  'createdAt': _isDate,
+  'ease': _isNum,
+  'spark': _isNum,
+  'source': _isString,
+  'openQuestions': _isString,
+  'input': (value) => MemoInput.fromJson(value) != null,
+});
+
 /// 深掘りセッション。途中保存・再開できるよう状態を全部持つ。
 class DigSession {
   final String id;
@@ -408,6 +448,24 @@ class DigSession {
     this.reviewOpen = false,
   }) : answers = answers ?? [],
        replacedPositions = replacedPositions ?? <int>{};
+
+  /// 回答と食い違う状態を外す。残すと保存も確認もできず、画面から戻れなくなる。
+  void dropStaleState() {
+    final draft = reviewDraft;
+    if (draft != null && (finished || !draftFits(draft))) reviewDraft = null;
+    if (reviewDraft == null) reviewOpen = false;
+    final pending = pendingQuestion;
+    if (pending != null && hasAnswered(pending)) pendingQuestion = null;
+  }
+
+  bool draftFits(MemoDraft draft) =>
+      draft.memo.input?.sessionId == id &&
+      draft.memo.input?.answerCount == answers.length;
+
+  bool hasAnswered(DigQuestion question) => answers.any(
+    (answer) =>
+        answer.questionId == question.id && answer.question == question.text,
+  );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -442,7 +500,7 @@ class DigSession {
         },
         reviewDraft: MemoDraft.fromJson(j['reviewDraft']),
         reviewOpen: j['reviewOpen'] == true,
-      );
+      )..dropStaleState();
 
   /// 壊れた回答だけを飛ばし、読める回答と下書きは残す。
   /// セッション自体のIDが読めないときだけ session は null。
@@ -461,6 +519,7 @@ class DigSession {
           skipped++;
         } else {
           answers.add(answer);
+          skipped += _answerTypeErrors(item);
         }
       }
     } else if (rawAnswers != null) {
@@ -472,6 +531,10 @@ class DigSession {
         final rawPending = json['pendingQuestion'];
         if (rawPending is Map) {
           pending = DigQuestion.fromJson(Map<String, dynamic>.from(rawPending));
+          skipped += _typeErrors(rawPending, {
+            'source': _isString,
+            'axis': _isString,
+          });
         } else {
           skipped++;
         }
@@ -479,6 +542,23 @@ class DigSession {
         skipped++;
       }
     }
+    final reviewDraft = MemoDraft.fromJson(json['reviewDraft']);
+    if (json['reviewDraft'] case final Map<dynamic, dynamic> rawDraft
+        when reviewDraft != null) {
+      skipped += _memoTypeErrors(rawDraft['memo']);
+    } else if (json['reviewDraft'] != null) {
+      skipped++;
+    }
+    skipped += _typeErrors(json, {
+      'startedAt': _isDate,
+      'finished': _isBool,
+      'viewpoint': _isString,
+      'contrarianAsked': _isBool,
+      'guidedOpening': _isBool,
+      'reviewOpen': _isBool,
+      'replacedPositions': (value) =>
+          value is List && value.every((item) => item is int),
+    });
     return (
       session: DigSession(
         id: id,
@@ -499,9 +579,9 @@ class DigSession {
           final List<dynamic> positions => positions.whereType<int>().toSet(),
           _ => null,
         },
-        reviewDraft: MemoDraft.fromJson(json['reviewDraft']),
+        reviewDraft: reviewDraft,
         reviewOpen: json['reviewOpen'] == true,
-      ),
+      )..dropStaleState(),
       skipped: skipped,
     );
   }
@@ -657,6 +737,7 @@ class Idea {
           skipped++;
         } else {
           memos.add(memo);
+          skipped += _memoTypeErrors(item);
         }
       }
     } else if (rawMemos != null) {
@@ -669,6 +750,10 @@ class Idea {
         final rawConcept = json['conceptSet'];
         if (rawConcept is Map) {
           concept = ConceptSet.fromJson(Map<String, dynamic>.from(rawConcept));
+          skipped += _typeErrors(rawConcept, {
+            'updatedAt': _isDate,
+            'source': _isString,
+          });
         } else {
           skipped++;
         }
@@ -676,6 +761,8 @@ class Idea {
         skipped++;
       }
     }
+
+    skipped += _typeErrors(json, {'createdAt': _isDate, 'archived': _isBool});
 
     return (
       idea: Idea(

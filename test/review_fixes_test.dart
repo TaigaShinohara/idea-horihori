@@ -71,7 +71,8 @@ void main() {
     expect(prefs.getString(AppConfig.prefsIdeasBackupKey), raw);
 
     final kept = await store.addIdea('あとから足した', '');
-    await store.deleteIdea(store.ideas.singleWhere((idea) => idea.id == 'good'));
+    // 完全削除は退避からも消えるので、一覧から欠けた状態を直接作る。
+    store.ideas.removeWhere((idea) => idea.id == 'good');
     final outcome = await store.restoreIdeasFromBackup();
 
     expect(outcome.addedIdeas, 1);
