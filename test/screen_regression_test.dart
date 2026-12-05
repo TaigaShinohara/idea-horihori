@@ -226,6 +226,27 @@ void main() {
     }
   });
 
+  testWidgets('深掘り: キーボードの開閉で配置が切り替わっても入力欄を作り直さない', (tester) async {
+    final (store, idea) = await _setup(concept: true);
+    _view(tester, 375, 667);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
+    );
+    await _settle(tester);
+    await _tapVisible(tester, find.byType(TextField));
+    final before = tester.state<EditableTextState>(find.byType(EditableText));
+
+    for (final keyboard in [300.0, 0.0]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await _settle(tester);
+      final after = tester.state<EditableTextState>(find.byType(EditableText));
+      expect(identical(before, after), isTrue, reason: 'keyboard $keyboard');
+      expect(after.widget.focusNode.hasFocus, isTrue);
+    }
+  });
+
   testWidgets('深掘り: 戻っても自由入力が残る', (tester) async {
     final (store, idea) = await _setup();
     await tester.pumpWidget(_host(() => DigScreen(store: store, idea: idea)));

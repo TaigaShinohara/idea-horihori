@@ -1158,18 +1158,25 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                         const SizedBox(height: 12),
                       ],
                     );
+                    // 高さが足りる間は見出しと操作欄を固定し、足りないときだけ一緒に
+                    // スクロールする。key は切り替え時に入力欄を作り直さないため。
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (!tight) header,
                         Expanded(
+                          key: const ValueKey('dig-body'),
                           child: CustomScrollView(
                             slivers: [
-                              SliverToBoxAdapter(child: header),
-                              _contentSliver(
-                                reduceMotion: reduceMotion,
-                                fallbackReason: fallbackReason,
-                                showSettingsButton: showSettingsButton,
-                                canRetryAi: canRetryAi,
+                              if (tight) SliverToBoxAdapter(child: header),
+                              KeyedSubtree(
+                                key: const ValueKey('dig-content'),
+                                child: _contentSliver(
+                                  reduceMotion: reduceMotion,
+                                  fallbackReason: fallbackReason,
+                                  showSettingsButton: showSettingsButton,
+                                  canRetryAi: canRetryAi,
+                                ),
                               ),
                               if (tight) SliverToBoxAdapter(child: actions),
                             ],
