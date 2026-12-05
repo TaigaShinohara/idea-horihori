@@ -702,6 +702,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ],
               ),
             ),
+            const SizedBox(height: 8),
+            Text(
+              'Gemini APIの送信内容の詳細：生成の内容に応じて、元メモ・質問と回答（過去の回を含む）・'
+              '過去の企画メモ・コンセプトとコアピラーも送ります。',
+              style: TextStyle(fontSize: 13, color: muted, height: 1.5),
+            ),
             const SizedBox(height: 16),
             // 3. Google Workspace（v0.5.0: 企画メモを Google ドキュメント化）
             GlassCard(
@@ -732,6 +738,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                       'サインインすると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。アクセスは、このアプリが作ったファイルだけ（drive.file）に限られます。',
                       style: TextStyle(fontSize: 13, height: 1.6),
                     ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'ドライブへ送る内容：タイトル・企画メモ・元メモ・質問と回答・コンセプトとコアピラー。'
+                    '企画メモの画面で送信を操作したときだけ、あなたのGoogleドライブに保存します。',
+                    style: TextStyle(fontSize: 13, color: muted, height: 1.5),
+                  ),
                   if (_google.isConfigured && !_iosGooglePreparing) ...[
                     const SizedBox(height: 12),
                     if (_gAccount != null)

@@ -19,7 +19,17 @@ import 'plan_document.dart';
 class GoogleWorkspaceException implements Exception {
   final String message;
 
-  const GoogleWorkspaceException(this.message);
+  /// Drive API が返したHTTPステータス。
+  final int? statusCode;
+
+  /// 作成要求が届いたか分からない失敗（時間切れ、切断、5xxなど）。
+  final bool mayHaveCreated;
+
+  const GoogleWorkspaceException(
+    this.message, {
+    this.statusCode,
+    this.mayHaveCreated = false,
+  });
 
   @override
   String toString() => message;
@@ -54,6 +64,9 @@ abstract class GoogleAccountGateway {
   /// まだ認可されておらず [interactive] が false の場合は null。
   /// 未サインインの場合も null。
   Future<String?> accessToken({required bool interactive});
+
+  /// APIに拒否されたトークンを端末のキャッシュから破棄する。
+  Future<void> clearAccessToken(String token);
 }
 
 /// google_sign_in 7.x による [GoogleAccountGateway] 実装。
@@ -141,6 +154,14 @@ class GoogleSignInGateway implements GoogleAccountGateway {
   }
 
   @override
+  Future<void> clearAccessToken(String token) async {
+    await _ensureInitialized();
+    await GoogleSignIn.instance.authorizationClient.clearAuthorizationToken(
+      accessToken: token,
+    );
+  }
+
+  @override
   Future<String?> accessToken({required bool interactive}) async {
     await _ensureInitialized();
     var account = _account;
@@ -186,13 +207,19 @@ class UploadedGoogleDoc {
 class GoogleDriveUploader {
   static const String uploadEndpoint =
       'https://www.googleapis.com/upload/drive/v3/files';
+  static const String filesEndpoint =
+      'https://www.googleapis.com/drive/v3/files';
+  static const String sendIdProperty = 'horihoriSendId';
   static const String googleDocMimeType =
       'application/vnd.google-apps.document';
   static const Duration uploadTimeout = Duration(seconds: 20);
 
   final http.Client? _httpClient;
 
-  GoogleDriveUploader({http.Client? httpClient}) : _httpClient = httpClient;
+  final Duration timeout;
+
+  GoogleDriveUploader({http.Client? httpClient, this.timeout = uploadTimeout})
+    : _httpClient = httpClient;
 
   /// multipart 境界を暗号学的に安全な乱数で生成する。
   static String generateBoundary({Random? random}) {
@@ -207,9 +234,14 @@ class GoogleDriveUploader {
     required String name,
     required String content,
     String? boundary,
+    String? sendId,
   }) {
     final resolvedBoundary = boundary ?? generateBoundary();
-    final metadata = jsonEncode({'name': name, 'mimeType': googleDocMimeType});
+    final metadata = jsonEncode({
+      'name': name,
+      'mimeType': googleDocMimeType,
+      if (sendId != null) 'appProperties': {sendIdProperty: sendId},
+    });
     final buf = StringBuffer()
       ..write('--$resolvedBoundary\r\n')
       ..write('Content-Type: application/json; charset=UTF-8\r\n\r\n')
@@ -219,6 +251,40 @@ class GoogleDriveUploader {
       ..write(content)
       ..write('\r\n--$resolvedBoundary--\r\n');
     return buf.toString();
+  }
+
+  /// [sendId] を付けて作成済みの文書を探す。無ければ null。
+  /// Google ドキュメントへの変換では事前採番のIDが使えないため、
+  /// 結果が分からなかった送信はこの印で照合する。
+  Future<UploadedGoogleDoc?> findBySendId({
+    required String accessToken,
+    required String sendId,
+  }) async {
+    final uri = Uri.parse(filesEndpoint).replace(
+      queryParameters: {
+        'q':
+            "appProperties has { key='$sendIdProperty' and value='$sendId' } "
+            'and trashed=false',
+        'fields': 'files(id,name,webViewLink)',
+        'spaces': 'drive',
+      },
+    );
+    final request = http.Request('GET', uri)
+      ..followRedirects = false
+      ..headers['Authorization'] = 'Bearer $accessToken';
+    final body = await _send(request);
+    try {
+      final decoded = json.decode(body);
+      final files = decoded is Map ? decoded['files'] : null;
+      if (files is! List) throw const FormatException();
+      return files.isEmpty
+          ? null
+          : parseUploadResponse(json.encode(files.first));
+    } on FormatException {
+      throw const GoogleWorkspaceException(
+        'ドライブへの送信に失敗しました（応答形式が不正です）。',
+      );
+    }
   }
 
   static UploadedGoogleDoc parseUploadResponse(String body) {
@@ -247,6 +313,7 @@ class GoogleDriveUploader {
     required String accessToken,
     required String name,
     required String content,
+    String? sendId,
   }) async {
     final uri = Uri.parse(uploadEndpoint).replace(
       queryParameters: {
@@ -260,38 +327,63 @@ class GoogleDriveUploader {
       ..headers['Authorization'] = 'Bearer $accessToken'
       ..headers['Content-Type'] = 'multipart/related; boundary=$boundary'
       ..bodyBytes = utf8.encode(
-        buildMultipartBody(name: name, content: content, boundary: boundary),
+        buildMultipartBody(
+          name: name,
+          content: content,
+          boundary: boundary,
+          sendId: sendId,
+        ),
       );
+    final body = await _send(request);
+    try {
+      return parseUploadResponse(body);
+    } on GoogleWorkspaceException catch (e) {
+      throw GoogleWorkspaceException(e.message, mayHaveCreated: true);
+    } on FormatException {
+      throw const GoogleWorkspaceException(
+        'ドライブへの送信に失敗しました（応答形式が不正です）。',
+        mayHaveCreated: true,
+      );
+    }
+  }
+
+  Future<String> _send(http.Request request) async {
     final ownedClient = _httpClient == null ? http.Client() : null;
     final client = _httpClient ?? ownedClient!;
     try {
       final response = await client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(uploadTimeout);
+          .timeout(timeout);
       if (response.statusCode != 200) {
         throw GoogleWorkspaceException(
           'ドライブへの送信に失敗しました (Status: ${response.statusCode})',
+          statusCode: response.statusCode,
+          mayHaveCreated: response.statusCode >= 500,
         );
       }
-      return parseUploadResponse(utf8.decode(response.bodyBytes));
+      return utf8.decode(response.bodyBytes);
     } on GoogleWorkspaceException {
       rethrow;
     } on TimeoutException {
       throw const GoogleWorkspaceException(
         'ドライブへの送信がタイムアウトしました。通信状況を確認してもう一度お試しください。',
+        mayHaveCreated: true,
       );
     } on http.ClientException {
       throw const GoogleWorkspaceException(
         'ドライブに接続できませんでした。通信状況を確認してください。',
+        mayHaveCreated: true,
       );
     } on SocketException {
       throw const GoogleWorkspaceException(
         'ドライブに接続できませんでした。通信状況を確認してください。',
+        mayHaveCreated: true,
       );
     } on FormatException {
       throw const GoogleWorkspaceException(
         'ドライブへの送信に失敗しました（応答形式が不正です）。',
+        mayHaveCreated: true,
       );
     } finally {
       ownedClient?.close();
@@ -341,6 +433,10 @@ class GoogleWorkspaceService {
   final GoogleAccountGateway? _gatewayOverride;
   final GoogleDriveUploader _uploader;
   GoogleAccountGateway? _gateway;
+
+  /// 結果が分からなかった送信（内容 → 送信ID）。画面を開き直しても
+  /// 重複させないようアプリ起動中は共有する。再起動すると消える。
+  static final Map<(String, String), String> _unconfirmed = {};
 
   GoogleWorkspaceService({
     GoogleWorkspaceConfig? config,
@@ -407,10 +503,69 @@ class GoogleWorkspaceService {
         'ドライブへのアクセスが許可されませんでした。',
       );
     }
-    return _uploader.uploadAsGoogleDoc(
-      accessToken: token,
-      name: planDocumentName(idea, memo: target),
-      content: buildPlanDocument(idea, memo: target),
-    );
+    final name = planDocumentName(idea, memo: target);
+    final content = buildPlanDocument(idea, memo: target);
+    try {
+      return await _createOnce(token, name, content);
+    } on GoogleWorkspaceException catch (e) {
+      if (e.statusCode != 401) rethrow;
+    }
+    // 拒否されたトークンを捨て、静かに取り直せたら一度だけ送り直す。
+    await _discard(token);
+    final fresh = await _accountGateway.accessToken(interactive: false);
+    if (fresh == null || fresh == token) throw _expired;
+    try {
+      return await _createOnce(fresh, name, content);
+    } on GoogleWorkspaceException catch (e) {
+      if (e.statusCode != 401) rethrow;
+      await _discard(fresh);
+      throw _expired;
+    }
+  }
+
+  static const _expired = GoogleWorkspaceException(
+    'Google の認可が無効になりました。もう一度送信してください。',
+    statusCode: 401,
+  );
+
+  Future<void> _discard(String token) async {
+    try {
+      await _accountGateway.clearAccessToken(token);
+    } catch (_) {
+      // 破棄に失敗しても、利用者には認可の失敗を伝える。
+    }
+  }
+
+  Future<UploadedGoogleDoc> _createOnce(
+    String token,
+    String name,
+    String content,
+  ) async {
+    final key = (name, content);
+    final previous = _unconfirmed[key];
+    if (previous != null) {
+      final existing = await _uploader.findBySendId(
+        accessToken: token,
+        sendId: previous,
+      );
+      if (existing != null) {
+        _unconfirmed.remove(key);
+        return existing;
+      }
+    }
+    final sendId = previous ?? GoogleDriveUploader.generateBoundary();
+    try {
+      final doc = await _uploader.uploadAsGoogleDoc(
+        accessToken: token,
+        name: name,
+        content: content,
+        sendId: sendId,
+      );
+      _unconfirmed.remove(key);
+      return doc;
+    } on GoogleWorkspaceException catch (e) {
+      if (e.mayHaveCreated) _unconfirmed[key] = sendId;
+      rethrow;
+    }
   }
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'chatgpt_oauth.dart';
@@ -13,17 +14,49 @@ class ChatGptConnection extends ChangeNotifier with WidgetsBindingObserver {
     required this.readSecret,
     required this.writeSecret,
     ChatGptOAuth? oauth,
-  }) : _oauth = oauth ?? ChatGptOAuth(openBrowser: _openBrowser) {
+    Future<List<String>> Function()? readSignedOut,
+    Future<void> Function(List<String>)? writeSignedOut,
+  }) : _readSignedOut = readSignedOut ?? _readMarker,
+       _writeSignedOut = writeSignedOut ?? _writeMarker,
+       _oauth = oauth ?? ChatGptOAuth(openBrowser: _openBrowser) {
     WidgetsBinding.instance.addObserver(this);
   }
 
   static const _key = 'chatgpt_oss_connections_v1';
   static const _hostKey = 'chatgpt_oss_host_v1';
+  static const _signedOutKey = 'chatgpt_oss_signed_out_v1';
   static const _storageTimeout = Duration(seconds: 5);
 
   final Future<String?> Function(String) readSecret;
   final Future<void> Function(String, String) writeSecret;
   final ChatGptOAuth _oauth;
+
+  /// 保護領域へ書けなくてもサインアウトを覚える控え（秘密を含まないIDのみ）。
+  final Future<List<String>> Function() _readSignedOut;
+  final Future<void> Function(List<String>) _writeSignedOut;
+  final _signedOut = <String>{};
+  bool _unsaved = false;
+
+  static Future<List<String>> _readMarker() async =>
+      (await SharedPreferences.getInstance()).getStringList(_signedOutKey) ??
+      const [];
+
+  static Future<void> _writeMarker(List<String> ids) async {
+    final preferences = await SharedPreferences.getInstance();
+    if (ids.isEmpty) {
+      await preferences.remove(_signedOutKey);
+    } else {
+      await preferences.setStringList(_signedOutKey, ids);
+    }
+  }
+
+  Future<void> _saveMarker() async {
+    try {
+      await _writeSignedOut(_signedOut.toList()).timeout(_storageTimeout);
+    } catch (_) {
+      // 控えも書けない場合は、保護領域の保存結果を利用者に伝える。
+    }
+  }
 
   Map<String, ChatGptGrant> _grants = {};
   String? _activeId;
@@ -71,8 +104,28 @@ class ChatGptConnection extends ChangeNotifier with WidgetsBindingObserver {
         for (final grant in grants) grant.registration.clientId: grant,
       };
       _activeId = data['active'] as String?;
+      await _applySignedOut();
     } catch (_) {
       message = ChatGptFailure.storage.message;
+    }
+  }
+
+  /// 保護領域に残った、サインアウト済みの接続を無効にする。
+  Future<void> _applySignedOut() async {
+    try {
+      _signedOut.addAll(await _readSignedOut().timeout(_storageTimeout));
+    } catch (_) {
+      return;
+    }
+    if (_signedOut.isEmpty) return;
+    for (final id in _signedOut) {
+      final grant = _grants[id];
+      if (grant != null) _grants[id] = _disconnected(grant);
+    }
+    try {
+      await _persist(_grants, _activeId);
+    } on ChatGptFailure {
+      // 控えを残し、次の起動でも無効にする。
     }
   }
 
@@ -194,9 +247,16 @@ class ChatGptConnection extends ChangeNotifier with WidgetsBindingObserver {
           }
         } catch (_) {
           // Revoke the last known token if there was no successful refresh.
+          // 保存だけが失敗した場合は、保持している新しいトークンを失効させる。
+          latest = _grants[grant.registration.clientId] ?? grant;
         }
+      } else {
+        latest = _grants[grant.registration.clientId] ?? grant;
       }
       await _write(() async {
+        // 先行する保存に消されないよう、書き込みの順番が来てから控える。
+        _signedOut.add(grant.registration.clientId);
+        await _saveMarker();
         final updated = {
           ..._grants,
           grant.registration.clientId: _disconnected(grant),
@@ -226,6 +286,16 @@ class ChatGptConnection extends ChangeNotifier with WidgetsBindingObserver {
     final grant = _active;
     if (!consent || expectedRevision != revision || grant?.hasPlan != true) {
       throw ChatGptFailure.cancelled;
+    }
+    if (_unsaved) {
+      try {
+        await _write(() => _persist(_grants, _activeId));
+      } on ChatGptFailure {
+        // 新しいトークンは保持しているので、保存は次の機会にやり直す。
+      }
+      if (!consent || expectedRevision != revision) {
+        throw ChatGptFailure.cancelled;
+      }
     }
     if (grant!.expiresAt.isAfter(
       DateTime.now().add(const Duration(minutes: 1)),
@@ -258,9 +328,10 @@ class ChatGptConnection extends ChangeNotifier with WidgetsBindingObserver {
       await _write(() async {
         final id = grant.registration.clientId;
         if (_signingOut || !identical(_grants[id], grant)) return;
-        final updated = {..._grants, id: refreshed};
-        await _persist(updated, _activeId);
-        _grants = updated;
+        // 古い更新トークンは使えないため、保存より先に差し替える。
+        _grants = {..._grants, id: refreshed};
+        _unsaved = true;
+        await _persist(_grants, _activeId);
       });
       return refreshed;
     } on ChatGptFailure catch (failure) {
@@ -327,6 +398,12 @@ class ChatGptConnection extends ChangeNotifier with WidgetsBindingObserver {
       }
     } catch (_) {
       throw ChatGptFailure.storage;
+    }
+    _unsaved = false;
+    // 保存できた内容が正になるので、サインアウトの控えは不要。
+    if (_signedOut.isNotEmpty) {
+      _signedOut.clear();
+      await _saveMarker();
     }
   }
 

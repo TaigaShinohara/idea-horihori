@@ -8,7 +8,10 @@ class ReviewDraftGrounding {
   final List<_AnswerEvidence> _evidence;
   final String _nextStep;
 
-  ReviewDraftGrounding._(this._evidence, this._nextStep);
+  /// 本人が次の一歩として答えた原文。AIの応答にかかわらず残す。
+  final String _explicitStep;
+
+  ReviewDraftGrounding._(this._evidence, this._nextStep, this._explicitStep);
 
   static const _decidedFields = ['what', 'who', 'why', 'how'];
   static final _namedField = {
@@ -183,6 +186,7 @@ class ReviewDraftGrounding {
     return ReviewDraftGrounding._(
       selected.reversed.toList(),
       explicitStep.isEmpty ? guidedTrial : explicitStep,
+      explicitStep,
     );
   }
 
@@ -238,6 +242,8 @@ class ReviewDraftGrounding {
     void take(String modelText) {
       final trimmed = modelText.trim();
       if (trimmed.isEmpty) return;
+      // 次の一歩に残す原文の写しは、ほかの欄へ重ねない。
+      if (_isPartOfExplicitStep(trimmed)) return;
       final item = match(trimmed);
       if (item == null) {
         open.add(trimmed);
@@ -260,9 +266,11 @@ class ReviewDraftGrounding {
     take(draft.how);
     take(draft.openQuestions ?? '');
 
-    var next = '';
+    var next = _explicitStep;
     final modelNext = draft.nextStep.trim();
-    if (modelNext.isNotEmpty) {
+    if (next.isNotEmpty) {
+      take(modelNext);
+    } else if (modelNext.isNotEmpty) {
       if (_nextStep.isNotEmpty && _sameWording(_nextStep, modelNext)) {
         next = _nextStep;
       } else {
@@ -296,6 +304,10 @@ class ReviewDraftGrounding {
       input: draft.input,
     );
   }
+
+  bool _isPartOfExplicitStep(String text) =>
+      _explicitStep == text ||
+      (text.runes.length >= 4 && _explicitStep.contains(text));
 
   static bool _sameWording(String original, String model) {
     final left = original.trim();
