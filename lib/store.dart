@@ -275,6 +275,7 @@ class IdeaStore extends ChangeNotifier {
   Future<void> _loadIdeas(SharedPreferences prefs) async {
     ideas = [];
     ideasRecoveryNotice = null;
+    await _markRestoredBackupsUsed(prefs);
     recoveryPending =
         prefs.getBool(AppConfig.prefsIdeasRecoveryPendingKey) == true;
     _ideasWritable = true;
@@ -293,16 +294,22 @@ class IdeaStore extends ChangeNotifier {
     }
     try {
       final original = raw is String ? raw : jsonEncode(raw);
-      final backup = prefs.get(AppConfig.prefsIdeasBackupKey);
-      final alreadySaved =
-          backup == original ||
-          prefs.getKeys().any(
-            (key) =>
-                key.startsWith('${AppConfig.prefsIdeasBackupKey}_') &&
-                prefs.get(key) == original,
+      final saved = _backupKeys(prefs)
+          .where((key) => prefs.get(key) == original)
+          .toList();
+      if (saved.isNotEmpty) {
+        // 同じ原文がまた現れたら、もう一度戻せるようにする。
+        final used = _usedBackupKeys(prefs);
+        if (saved.any(used.contains)) {
+          _checkWrite(
+            await prefs.setStringList(
+              _usedBackupsKey,
+              used.difference(saved.toSet()).toList(),
+            ),
           );
-      if (!alreadySaved) {
-        final key = backup == null
+        }
+      } else {
+        final key = prefs.get(AppConfig.prefsIdeasBackupKey) == null
             ? AppConfig.prefsIdeasBackupKey
             : '${AppConfig.prefsIdeasBackupKey}_${DateTime.now().microsecondsSinceEpoch}';
         _checkWrite(await prefs.setString(key, original));
@@ -318,35 +325,105 @@ class IdeaStore extends ChangeNotifier {
     }
   }
 
+  /// 一覧へ戻し終えた退避キー。原文は残すが、次の復元には混ぜない。
+  static const _usedBackupsKey = 'ideas_backup_used_v1';
+
+  /// 古い順。接尾辞の無いキーが最初の退避。
+  static List<String> _backupKeys(SharedPreferences prefs) =>
+      prefs
+          .getKeys()
+          .where(
+            (key) =>
+                key == AppConfig.prefsIdeasBackupKey ||
+                key.startsWith('${AppConfig.prefsIdeasBackupKey}_'),
+          )
+          .toList()
+        ..sort();
+
+  static Set<String> _usedBackupKeys(SharedPreferences prefs) =>
+      switch (prefs.get(_usedBackupsKey)) {
+        final List<Object?> keys => keys.whereType<String>().toSet(),
+        _ => <String>{},
+      };
+
+  /// 以前の版で戻し終えた端末は記録が無いので、一度だけ使用済みにする。
+  Future<void> _markRestoredBackupsUsed(SharedPreferences prefs) async {
+    if (prefs.containsKey(_usedBackupsKey) ||
+        prefs.get(AppConfig.prefsIdeasRecoveryPendingKey) != false) {
+      return;
+    }
+    try {
+      await prefs.setStringList(_usedBackupsKey, _backupKeys(prefs));
+    } catch (_) {
+      // 次の読み込みでもう一度試す。
+    }
+  }
+
+  /// まだ戻していない退避を新しい順に読む。
+  List<({String key, String raw, IdeaListDecode decoded})> _unusedBackups(
+    SharedPreferences prefs,
+  ) {
+    final used = _usedBackupKeys(prefs);
+    return [
+      for (final key in _backupKeys(prefs).reversed)
+        if (!used.contains(key))
+          if (prefs.get(key) case final String raw)
+            (key: key, raw: raw, decoded: decodeIdeaListJson(raw)),
+    ];
+  }
+
+  /// 退避した原文（新しい順）と、一覧へ戻せる内容があるか。
+  Future<({String text, bool restorable})> exportIdeasBackup() =>
+      _changeIdeas(() async {
+        final backups = _unusedBackups(await _prefs());
+        if (backups.isEmpty) {
+          throw const StoreFailure('退避したデータが見つかりません。今の一覧はそのままです。');
+        }
+        return (
+          text: backups.map((backup) => backup.raw).join('\n\n'),
+          restorable: backups.any((backup) => backup.decoded.readable),
+        );
+      });
+
+  /// 戻せない原文を書き出したあとで案内を閉じる。原文は端末に残す。
+  Future<void> closeUnreadableRecovery() => _changeIdeas(() async {
+    final prefs = await _prefs();
+    final backups = _unusedBackups(prefs);
+    if (backups.any((backup) => backup.decoded.readable)) {
+      throw const StoreFailure('戻せる内容があります。先に「戻す」を試してください。');
+    }
+    // 壊れた保存値を今の一覧で置き換え、次の起動で同じ案内を出さない。
+    await _saveIdeas();
+    _checkWrite(
+      await prefs.setStringList(_usedBackupsKey, [
+        ..._usedBackupKeys(prefs),
+        ...backups.map((backup) => backup.key),
+      ]),
+    );
+    _checkWrite(
+      await prefs.setBool(AppConfig.prefsIdeasRecoveryPendingKey, false),
+    );
+    recoveryPending = false;
+    ideasRecoveryNotice = null;
+    notifyListeners();
+  });
+
   /// 退避した原文から、読めるアイデア・回答・企画メモだけを今の一覧へ足す。
   /// 今あるデータと退避した原文は消さない。読めない原文なら案内も残す。
+  /// 同じ項目は、今の一覧、新しい退避、古い退避の順に優先する。
   Future<IdeaRestoreOutcome> restoreIdeasFromBackup() => _changeIdeas(() async {
     if (!_ideasWritable) {
       throw StoreFailure(ideasRecoveryNotice ?? '現在は変更を保存できません。');
     }
     final prefs = await _prefs();
-    final keys =
-        prefs
-            .getKeys()
-            .where(
-              (key) =>
-                  key == AppConfig.prefsIdeasBackupKey ||
-                  key.startsWith('${AppConfig.prefsIdeasBackupKey}_'),
-            )
-            .toList()
-          ..sort();
-    if (keys.isEmpty) {
+    if (_backupKeys(prefs).isEmpty) {
       throw const StoreFailure(
         '退避したデータが見つかりません。今の一覧はそのままです。',
       );
     }
-    final decoded = <IdeaListDecode>[];
-    for (final key in keys) {
-      final raw = prefs.getString(key);
-      if (raw == null) continue;
-      decoded.add(decodeIdeaListJson(raw));
-    }
-    if (decoded.isEmpty || decoded.every((item) => !item.readable)) {
+    final backups = _unusedBackups(prefs);
+    final readable = backups.where((backup) => backup.decoded.readable);
+    if (backups.isNotEmpty && readable.isEmpty) {
       throw const StoreFailure(
         '退避したデータを読めませんでした。元の退避はそのまま残しています。',
       );
@@ -356,9 +433,9 @@ class IdeaStore extends ChangeNotifier {
     var addedIdeas = 0;
     var addedPieces = 0;
     var skipped = 0;
-    for (final item in decoded) {
-      skipped += item.skipped;
-      for (final incoming in item.ideas) {
+    for (final backup in backups) {
+      skipped += backup.decoded.skipped;
+      for (final incoming in backup.decoded.ideas) {
         final existed = beforeIds.contains(incoming.id);
         addedPieces += _mergeRecoveredIdea(incoming);
         if (!existed) {
@@ -375,15 +452,24 @@ class IdeaStore extends ChangeNotifier {
         ..addAll(snapshot);
       rethrow;
     }
+    // ここからは一覧への保存が済んでいる。記録に失敗しても戻した結果を返し、
+    // 案内は残して次の操作でやり直せるようにする。
     try {
       _checkWrite(
-        await prefs.setBool(AppConfig.prefsIdeasRecoveryPendingKey, false),
+        await prefs.setStringList(_usedBackupsKey, [
+          ..._usedBackupKeys(prefs),
+          ...readable.map((backup) => backup.key),
+        ]),
       );
-    } catch (_) {
-      rethrow;
-    }
-    recoveryPending = false;
-    ideasRecoveryNotice = null;
+      // 読めない原文が残るときは、書き出せるように案内を残す。
+      if (backups.every((backup) => backup.decoded.readable)) {
+        _checkWrite(
+          await prefs.setBool(AppConfig.prefsIdeasRecoveryPendingKey, false),
+        );
+        recoveryPending = false;
+        ideasRecoveryNotice = null;
+      }
+    } catch (_) {}
     notifyListeners();
     return IdeaRestoreOutcome(
       addedIdeas: addedIdeas,
@@ -413,45 +499,21 @@ class IdeaStore extends ChangeNotifier {
       added++;
     }
     for (final session in incoming.sessions) {
-      DigSession? existing;
-      for (final candidate in current.sessions) {
-        if (candidate.id == session.id) {
-          existing = candidate;
-          break;
-        }
-      }
-      if (existing == null) {
-        current.sessions.add(session);
+      final at = current.sessions.indexWhere((s) => s.id == session.id);
+      if (at < 0) {
+        _insertByTime(current.sessions, session, (s) => s.startedAt);
         added++;
         continue;
       }
-      for (final answer in session.answers) {
-        final duplicate = existing.answers.any(
-          (currentAnswer) =>
-              currentAnswer.questionId == answer.questionId &&
-              currentAnswer.answer == answer.answer,
-        );
-        if (duplicate) continue;
-        existing.answers.add(answer);
-        added++;
-      }
-      if (!existing.finished &&
-          existing.pendingQuestion == null &&
-          session.pendingQuestion != null) {
-        existing.pendingQuestion = session.pendingQuestion;
-        added++;
-      }
-      if (existing.reviewDraft == null && session.reviewDraft != null) {
-        existing.reviewDraft = session.reviewDraft;
-        existing.reviewOpen = session.reviewOpen;
-        added++;
-      }
+      added += _mergeRecoveredSession(current.sessions[at], session);
     }
+    // 重複の判定は、この退避を足す前の一覧に対して行う。
+    final known = List<PlanMemo>.of(current.memos);
     for (final memo in incoming.memos) {
-      final duplicate = current.memos.any(
+      final duplicate = known.any(
         (currentMemo) =>
             currentMemo.version == memo.version &&
-            currentMemo.createdAt == memo.createdAt &&
+            (memo.createdAtUnknown || currentMemo.createdAt == memo.createdAt) &&
             currentMemo.what == memo.what &&
             currentMemo.who == memo.who &&
             currentMemo.why == memo.why &&
@@ -459,10 +521,90 @@ class IdeaStore extends ChangeNotifier {
             currentMemo.nextStep == memo.nextStep,
       );
       if (duplicate) continue;
-      current.memos.add(memo);
+      _insertByTime(current.memos, memo, (m) => m.createdAt);
       added++;
     }
     return added;
+  }
+
+  /// 画面は末尾を最新として扱うので、古い退避の内容は時刻の位置へ入れる。
+  static void _insertByTime<T>(
+    List<T> list,
+    T item,
+    DateTime Function(T) time,
+  ) {
+    final at = list.indexWhere((other) => time(other).isAfter(time(item)));
+    list.insert(at < 0 ? list.length : at, item);
+  }
+
+  int _mergeRecoveredSession(DigSession existing, DigSession incoming) {
+    var added = 0;
+    // 下書きがある深掘りは今の回答に対して作られているので、回答を足さない。
+    if (existing.reviewDraft == null) {
+      // 同じ質問への別の回答は、先にある新しい方を残す。
+      final known = List<QaEntry>.of(existing.answers);
+      for (final answer in incoming.answers) {
+        final duplicate = known.any(
+          (other) =>
+              other.questionId == answer.questionId &&
+              other.question == answer.question,
+        );
+        if (duplicate) continue;
+        existing.answers.add(answer);
+        added++;
+      }
+    }
+    // 退避より先へ進んだ深掘りには、当時の質問や下書きを戻さない。
+    final behind = existing.answers.any(
+      (answer) => !incoming.answers.any(
+        (other) =>
+            other.questionId == answer.questionId &&
+            other.question == answer.question &&
+            other.answer == answer.answer,
+      ),
+    );
+    if (!existing.finished && !behind) {
+      final pending = incoming.pendingQuestion;
+      if (existing.pendingQuestion == null &&
+          pending != null &&
+          !existing.hasAnswered(pending)) {
+        existing.pendingQuestion = pending;
+        added++;
+      }
+      final draft = incoming.reviewDraft;
+      if (existing.reviewDraft == null &&
+          draft != null &&
+          existing.draftFits(draft)) {
+        existing.reviewDraft = draft;
+        existing.reviewOpen = incoming.reviewOpen;
+        added++;
+      }
+    }
+    existing.dropStaleState();
+    return added;
+  }
+
+  /// 完全に削除するアイデアを、すべての退避からも取り除く。
+  /// JSONとして読めない原文は中を特定できないので、そのまま残る。
+  Future<void> _purgeFromBackups(String ideaId) async {
+    final prefs = await _prefs();
+    for (final key in _backupKeys(prefs)) {
+      final raw = prefs.get(key);
+      if (raw is! String) continue;
+      Object? records;
+      try {
+        records = jsonDecode(raw);
+      } on FormatException {
+        continue;
+      }
+      if (records is! List) continue;
+      final kept = records
+          .where((record) => record is! Map || record['id'] != ideaId)
+          .toList();
+      if (kept.length == records.length) continue;
+      // キーは退避の順番を表すので、空になっても残す。
+      _checkWrite(await prefs.setString(key, jsonEncode(kept)));
+    }
   }
 
   Future<void> _saveIdeas() async {
@@ -672,6 +814,11 @@ class IdeaStore extends ChangeNotifier {
   Future<void> deleteIdea(Idea idea) => _changeIdeas(() async {
     final index = ideas.indexWhere((e) => e.id == idea.id);
     if (index < 0) return;
+    if (!loaded || loadError != null || !_ideasWritable) {
+      throw const StoreFailure('現在は変更を保存できません。');
+    }
+    // 先に退避から消す。失敗したときは一覧に残り、もう一度削除できる。
+    await _purgeFromBackups(idea.id);
     final removed = ideas.removeAt(index);
     try {
       await _saveIdeas();
