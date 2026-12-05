@@ -247,13 +247,16 @@ class ChatGptConnection extends ChangeNotifier with WidgetsBindingObserver {
           }
         } catch (_) {
           // Revoke the last known token if there was no successful refresh.
+          // 保存だけが失敗した場合は、保持している新しいトークンを失効させる。
+          latest = _grants[grant.registration.clientId] ?? grant;
         }
       } else {
         latest = _grants[grant.registration.clientId] ?? grant;
       }
-      _signedOut.add(grant.registration.clientId);
-      await _saveMarker();
       await _write(() async {
+        // 先行する保存に消されないよう、書き込みの順番が来てから控える。
+        _signedOut.add(grant.registration.clientId);
+        await _saveMarker();
         final updated = {
           ..._grants,
           grant.registration.clientId: _disconnected(grant),
