@@ -14,6 +14,7 @@ import '../session_logic.dart';
 import '../store.dart';
 import '../widgets/flowing.dart';
 import '../widgets/glass.dart';
+import '../widgets/motion.dart';
 import '../widgets/memo_review_pane.dart';
 import 'detail_screen.dart';
 import 'settings_screen.dart';
@@ -1035,16 +1036,20 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                         const SizedBox(height: 12),
                         // P1-1 #3: ロード中も下部操作枠を維持し、毎問の縦ジャンプを防ぐ。
                         if (_atOpeningCheckpoint) ...[
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: kButtonFill,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                            ),
-                            onPressed: primaryAction,
-                            child: const Text(
-                              'もう1問',
-                              style: TextStyle(fontSize: 16),
+                          PressableScale(
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: kButtonFill,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                              ),
+                              onPressed: primaryAction,
+                              child: const Text(
+                                'もう1問',
+                                style: TextStyle(fontSize: 16),
+                              ),
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -1073,16 +1078,20 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                             ),
                           ),
                         ] else ...[
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: kButtonFill,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                            ),
-                            onPressed: primaryAction,
-                            child: const Text(
-                              '答える',
-                              style: TextStyle(fontSize: 16),
+                          PressableScale(
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: kButtonFill,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                              ),
+                              onPressed: primaryAction,
+                              child: const Text(
+                                '答える',
+                                style: TextStyle(fontSize: 16),
+                              ),
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -1265,9 +1274,28 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AnimatedSwitcher(
-              duration: reduceMotion
+              duration: reduceMotion ? Duration.zero : kMotionBase,
+              reverseDuration: reduceMotion
                   ? Duration.zero
-                  : const Duration(milliseconds: 220),
+                  : motionExit(kMotionBase),
+              // 意味：因果 ― 答えたから次の質問が来た、が追えるよう
+              // 新しい質問は右から小さく滑って入り、前の質問は速く引く。
+              transitionBuilder: (child, animation) {
+                final curved = CurvedAnimation(
+                  parent: animation,
+                  curve: kEaseOut,
+                );
+                return FadeTransition(
+                  opacity: curved,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0.05, 0),
+                      end: Offset.zero,
+                    ).animate(curved),
+                    child: child,
+                  ),
+                );
+              },
               child: KeyedSubtree(
                 key: ValueKey(question.id),
                 child: FlowingCompletePulse(

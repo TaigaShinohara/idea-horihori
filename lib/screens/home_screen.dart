@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../models.dart';
 import '../store.dart';
 import '../widgets/glass.dart';
+import '../widgets/motion.dart';
 import 'archive_screen.dart';
 import 'detail_screen.dart';
 import 'dig_screen.dart';
@@ -35,7 +36,8 @@ class HomeScreen extends StatelessWidget {
                 final count = store.archivedIdeas.length;
                 final label = count == 0 ? 'アーカイブ' : 'アーカイブ $count件';
                 void openArchive() {
-                  if (!store.loaded || ModalRoute.of(context)?.isCurrent != true) {
+                  if (!store.loaded ||
+                      ModalRoute.of(context)?.isCurrent != true) {
                     return;
                   }
                   Navigator.push<void>(
@@ -200,12 +202,14 @@ class HomeScreen extends StatelessWidget {
         ),
         floatingActionButton: AnimatedBuilder(
           animation: store,
-          builder: (context, _) => FloatingActionButton.extended(
-            backgroundColor: kButtonFill,
-            foregroundColor: Colors.white,
-            onPressed: store.loaded ? () => _showQuickAdd(context) : null,
-            icon: const Icon(Icons.add),
-            label: const Text('アイデアを追加'),
+          builder: (context, _) => PressableScale(
+            child: FloatingActionButton.extended(
+              backgroundColor: kButtonFill,
+              foregroundColor: Colors.white,
+              onPressed: store.loaded ? () => _showQuickAdd(context) : null,
+              icon: const Icon(Icons.add),
+              label: const Text('アイデアを追加'),
+            ),
           ),
         ),
       ),
@@ -267,10 +271,7 @@ class _RecoveryNoticeBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  notice,
-                  style: const TextStyle(fontSize: 13, height: 1.5),
-                ),
+                Text(notice, style: const TextStyle(fontSize: 13, height: 1.5)),
                 if (onRestore != null)
                   TextButton(
                     onPressed: onRestore,
@@ -305,9 +306,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
   /// 保存前に閉じた入力。次にシートを開いたとき戻す。
   static final Expando<(String, String)> _unsent = Expando();
 
-  late final _title = TextEditingController(
-    text: _unsent[widget.store]?.$1,
-  );
+  late final _title = TextEditingController(text: _unsent[widget.store]?.$1);
   late final _note = TextEditingController(text: _unsent[widget.store]?.$2);
   bool _stored = false;
   bool _saving = false;
@@ -375,10 +374,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
             maxLines: 4,
             minLines: 1,
             style: const TextStyle(fontSize: 14),
-            decoration: glassInputDecoration(
-              context,
-              hintText: 'メモ（任意）',
-            ),
+            decoration: glassInputDecoration(context, hintText: 'メモ（任意）'),
           ),
           const SizedBox(height: 12),
           FilledButton(
@@ -430,10 +426,7 @@ class _IdeaCard extends StatelessWidget {
         ? 'もっと深掘り'
         : '深掘り';
     return GlassCard(
-      onTap: () => _open(
-        context,
-        DetailScreen(store: store, idea: idea),
-      ),
+      onTap: () => _open(context, DetailScreen(store: store, idea: idea)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -464,10 +457,8 @@ class _IdeaCard extends StatelessWidget {
                 backgroundColor: accentTonalFill(context),
                 foregroundColor: accentTextColor(context),
               ),
-              onPressed: () => _open(
-                context,
-                DigScreen(store: store, idea: idea),
-              ),
+              onPressed: () =>
+                  _open(context, DigScreen(store: store, idea: idea)),
               icon: Icon(
                 isReviewPending
                     ? Icons.fact_check_outlined
