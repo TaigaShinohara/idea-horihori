@@ -1,4 +1,5 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
 #include "Generated.xcconfig"
+// Google 用の値がない環境では空のまま。ある場合は下の include が上書きする。
+GOOGLE_REVERSED_CLIENT_ID=
 #include? "../../.local/ios-google.xcconfig"
-GOOGLE_REVERSED_CLIENT_ID?=
