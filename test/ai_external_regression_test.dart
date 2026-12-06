@@ -229,16 +229,15 @@ void main() {
     test('古いトークンを破棄し、取り直して一度だけ再送する', () async {
       final gateway = _Gateway();
       final auth = <String?>[];
-      final doc =
-          await service(
-            gateway,
-            MockClient((r) async {
-              auth.add(r.headers['Authorization']);
-              return auth.length == 1
-                  ? http.Response('', 401)
-                  : _json({'id': 'd', 'name': 'n'});
-            }),
-          ).sendPlanToDrive(_idea());
+      final doc = await service(
+        gateway,
+        MockClient((r) async {
+          auth.add(r.headers['Authorization']);
+          return auth.length == 1
+              ? http.Response('', 401)
+              : _json({'id': 'd', 'name': 'n'});
+        }),
+      ).sendPlanToDrive(_idea());
       expect(doc.id, 'd');
       expect(gateway.cleared, ['stale']);
       expect(auth, ['Bearer stale', 'Bearer fresh']);
@@ -277,9 +276,9 @@ void main() {
             ],
           });
         }
-        final sendId = RegExp(
-          r'"horihoriSendId":"([^"]+)"',
-        ).firstMatch(utf8.decode(request.bodyBytes))?.group(1);
+        final sendId = RegExp(r'"horihoriSendId":"([^"]+)"')
+            .firstMatch(utf8.decode(request.bodyBytes))
+            ?.group(1);
         created.add({'id': 'd${created.length + 1}', 'sendId': sendId ?? '-'});
         // サーバーは作成を終えるが、応答が時間内に届かない。
         if (slow) await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -383,11 +382,41 @@ void main() {
         .widgetList<Text>(find.byType(Text))
         .map((t) => t.data ?? '')
         .singleWhere((t) => t.startsWith(head), orElse: () => '');
+    // v0.6.6: 開示の詳細は常時表示から「送信内容の詳細」を開いたときの表示へ
+    // 移した（R-04 の下限2要素は常時表示のまま）。中身を省いていないことは
+    // 開いた状態で従来どおり担保する。
+    await tester.tap(find.text('送信内容の詳細'));
+    await tester.pumpAndSettle();
     final gemini =
         textStartingWith('送信内容：') + textStartingWith('Gemini APIの送信内容の詳細：');
-    for (final item in ['タイトル', '元メモ', '質問と回答', '過去の回', '企画メモ', 'コンセプト', 'ピラー']) {
+    for (final item in [
+      'タイトル',
+      '元メモ',
+      '質問と回答',
+      '過去の回',
+      '企画メモ',
+      'コンセプト',
+      'ピラー',
+    ]) {
       expect(gemini, contains(item), reason: 'Gemini: $item');
     }
+    // v0.6.6: Workspace が未設定の間はカードを状態1行だけにし、開示は
+    // 使える状態（設定済みビルド）で初めて出す。Drive の開示は設定済みの
+    // 画面で従来どおり担保する。
+    // 同じ型の画面を差し替えると State が再利用されてしまうため、
+    // 一度空にしてから設定済みのサービスで開き直す。
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          store: store,
+          googleService: GoogleWorkspaceService(
+            config: const GoogleWorkspaceConfig(webClientId: 'web-client-id'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
     final drive = textStartingWith('ドライブへ送る内容：');
     for (final item in ['タイトル', '企画メモ', '元メモ', '質問と回答', 'コンセプト', 'ピラー']) {
       expect(drive, contains(item), reason: 'Drive: $item');
