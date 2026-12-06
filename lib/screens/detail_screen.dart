@@ -9,6 +9,7 @@ import '../models.dart';
 import '../store.dart';
 import '../widgets/flowing.dart';
 import '../widgets/glass.dart';
+import '../widgets/motion.dart';
 import '../widgets/memo_input_view.dart';
 import 'concept_screen.dart';
 import 'dev_brief_screen.dart';
@@ -635,7 +636,7 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 }
 
-/// 完了直後の静かな出現アニメーション（300msフェード。disableAnimationsOf を尊重）。
+/// 完了直後の静かな出現アニメーション（kMotionBase フェード。disableAnimationsOf を尊重）。
 class _CelebratedFadeIn extends StatelessWidget {
   final bool animate;
   final Widget child;
@@ -650,8 +651,8 @@ class _CelebratedFadeIn extends StatelessWidget {
     if (!animate || MediaQuery.disableAnimationsOf(context)) return child;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOut,
+      duration: kMotionBase,
+      curve: kEaseOut,
       builder: (context, value, child) => Opacity(opacity: value, child: child),
       child: child,
     );

@@ -19,11 +19,7 @@ class SettingsScreen extends StatefulWidget {
   /// v0.5.0: Google Workspace 連携（テストではフェイクを差し替える）。
   final GoogleWorkspaceService? googleService;
 
-  const SettingsScreen({
-    super.key,
-    required this.store,
-    this.googleService,
-  });
+  const SettingsScreen({super.key, required this.store, this.googleService});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -93,9 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       setState(() => _gMessage = e.message);
     } catch (_) {
       if (!mounted) return;
-      setState(
-        () => _gMessage = 'Google サインインに失敗しました。通信状態を確認して、もう一度お試しください。',
-      );
+      setState(() => _gMessage = 'Google サインインに失敗しました。通信状態を確認して、もう一度お試しください。');
     } finally {
       if (mounted) setState(() => _gBusy = false);
     }
@@ -125,7 +119,6 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (mounted) setState(() => _cleaningLegacyChatGpt = false);
     }
   }
-
 
   @override
   void initState() {
@@ -380,7 +373,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     OnDeviceStatus.available => '利用できます（オフラインで動作します）',
     OnDeviceStatus.needsDownload => 'モデルの準備が必要です。',
     OnDeviceStatus.unavailable => 'この端末では利用できません。',
-    OnDeviceStatus.checkFailed => '$onDeviceServiceNameの状態を確認できませんでした（使えないと確定ではありません）。下の「質問を試す」で、実際に生成できるか確かめられます。',
+    OnDeviceStatus.checkFailed =>
+      '$onDeviceServiceNameの状態を確認できませんでした（使えないと確定ではありません）。下の「質問を試す」で、実際に生成できるか確かめられます。',
     null => _checking ? '対応状況を確認しています…' : '未確認',
   };
 
@@ -463,396 +457,88 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 12),
-                  child: Text(
-                    widget.store.chatGpt == null
-                        ? 'AIの優先順：端末AI → Gemini API → 定型'
-                        : 'AIの優先順：端末AI → ChatGPT または Gemini API → 定型',
-                    style: TextStyle(fontSize: 13, color: muted, height: 1.4),
-                  ),
-                ),
-            if (widget.store.legacyChatGptNotice case final notice?) ...[
-              GlassCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(notice, style: const TextStyle(height: 1.5)),
-                    if (widget.store.legacyChatGptCleanupFailed)
-                      TextButton(
-                        onPressed: _cleaningLegacyChatGpt
-                            ? null
-                            : _retryLegacyChatGptCleanup,
-                        child: Text(_cleaningLegacyChatGpt
-                            ? '削除を確認中…'
-                            : '認証情報の削除を再試行'),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-            // 1. 端末AI（通常面は状態1行＋未取得時は「モデルを準備する」＋確認失敗時は「質問を試す」）
-            GlassCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    '端末AI',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _diagnosisSummary,
-                    style: const TextStyle(fontSize: 14, height: 1.5),
-                  ),
-                  if (_preparingNano) ...[
-                    const SizedBox(height: 12),
-                    LinearProgressIndicator(value: _progress),
-                    const SizedBox(height: 8),
-                    Text(
-                      _progress == null
-                          ? 'モデルを準備しています…'
-                          : 'モデル取得中 ${(_progress! * 100).round()}%',
-                      style: TextStyle(fontSize: 13, color: muted),
-                    ),
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: _cancelNano,
-                        child: const Text('中止する'),
-                      ),
-                    ),
-                  ] else if (_testingNano) ...[
-                    const SizedBox(height: 12),
-                    LinearProgressIndicator(value: _progress),
-                    const SizedBox(height: 8),
-                    Text(
-                      _progress == null
-                          ? 'モデルの準備状況を確認し、サンプル質問を生成しています。'
-                          : 'モデル取得中 ${(_progress! * 100).round()}%',
-                      style: TextStyle(fontSize: 13, color: muted),
-                    ),
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: _cancelNano,
-                        child: const Text('中止する'),
-                      ),
-                    ),
-                  ] else if (_diagnosis?.status ==
-                      OnDeviceStatus.needsDownload) ...[
-                    const SizedBox(height: 12),
-                    FilledButton.tonal(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: accentTonalFill(context),
-                        foregroundColor: accentText,
-                      ),
-                      onPressed: nanoBusy ? null : _prepareNano,
-                      child: const Text('モデルを準備する'),
-                    ),
-                  ] else if (_diagnosis?.status ==
-                      OnDeviceStatus.checkFailed) ...[
-                    const SizedBox(height: 12),
-                    FilledButton.tonal(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: accentTonalFill(context),
-                        foregroundColor: accentText,
-                      ),
-                      onPressed: nanoBusy ? null : _verifyNano,
-                      child: const Text('質問を試す'),
-                    ),
-                  ],
-                  if (_nanoMessage case final message?) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      message,
-                      style: TextStyle(fontSize: 13, color: muted, height: 1.5),
-                    ),
-                  ],
-                  if (_sampleQuestion case final question?) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      '$onDeviceModelNameで生成できました',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(question.text),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (widget.store.chatGpt case final connection?) ...[
-              _ChatGptSettings(
-                connection: connection,
-                privacyUrl: AppConfig.chatGptPrivacyUrl!,
-              ),
-              const SizedBox(height: 16),
-            ],
-            // 2. クラウドAI（キー入力＋取得先1行 → 保存 → クラウド送信スイッチ＋必須開示2要素）
-            GlassCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'クラウドAI（Gemini API）',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Google AI Studio で取得したAPIキーを入力できます。',
-                    style: TextStyle(fontSize: 13, color: muted, height: 1.5),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _key,
-                    enabled: !apiBusy,
-                    obscureText: _obscure,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    enableIMEPersonalizedLearning: false,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) {
-                      if (!apiBusy) _save();
-                    },
-                    decoration: glassInputDecoration(
-                      context,
-                      labelText: 'APIキー',
-                      suffixIcon: IconButton(
-                        tooltip: _obscure ? 'APIキーを表示' : 'APIキーを隠す',
-                        icon: Icon(
-                          _obscure
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
-                        onPressed: () => setState(() => _obscure = !_obscure),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: kButtonFill,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                    ),
-                    onPressed: apiBusy ? null : _save,
-                    child: const Text('保存する'),
-                  ),
-                  if (widget.store.hasRemoteKey ||
-                      widget.store.keyStorageError != null) ...[
-                    const SizedBox(height: 6),
-                    TextButton(
-                      onPressed: apiBusy ? null : _deleteKey,
-                      child: const Text('キーを削除する'),
-                    ),
-                  ],
-                  if ((_apiMessage ?? widget.store.keyStorageError)
-                      case final message?) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      message,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.5,
-                        color: widget.store.hasRemoteKey &&
-                                !widget.store.remoteConsent &&
-                                message.contains('スイッチをON')
-                            ? accentText
-                            : null,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  const Divider(height: 1),
-                  const SizedBox(height: 8),
-                  Material(
-                    type: MaterialType.transparency,
-                    child: SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('端末AIが使えないときにGemini APIを使う'),
-                      subtitle: !canToggleConsent
-                          ? Text(
-                              'APIキーを保存するとONにできます。',
-                              style: TextStyle(fontSize: 12, color: muted),
-                            )
-                          : null,
-                      value: widget.store.remoteConsent,
-                      onChanged: apiBusy || !canToggleConsent
-                          ? null
-                          : (value) => _edit(
-                              () => widget.store.saveRemoteConsent(value),
-                              () => value
-                                  ? 'クラウド送信を有効にしました。'
-                                  : 'クラウド送信を停止しました。',
+                const SizedBox(height: 12),
+                if (widget.store.legacyChatGptNotice case final notice?) ...[
+                  GlassCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(notice, style: const TextStyle(height: 1.5)),
+                        if (widget.store.legacyChatGptCleanupFailed)
+                          TextButton(
+                            onPressed: _cleaningLegacyChatGpt
+                                ? null
+                                : _retryLegacyChatGptCleanup,
+                            child: Text(
+                              _cleaningLegacyChatGpt
+                                  ? '削除を確認中…'
+                                  : '認証情報の削除を再試行',
                             ),
+                          ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  // R-04 必須開示下限（常時表示）: ①送信対象 ②無料枠注意
-                  Text(
-                    '送信内容：タイトル・メモ・深掘りの回答をGoogleのGemini APIへ送信します。\n'
-                    '注意点：無料枠では入力がGoogleのモデル改善等に使われる場合があります。個人情報や機密情報は入力しないでください。',
-                    style: TextStyle(fontSize: 13, color: muted, height: 1.5),
-                  ),
+                  const SizedBox(height: 16),
                 ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Gemini APIの送信内容の詳細：生成の内容に応じて、元メモ・質問と回答（過去の回を含む）・'
-              '過去の企画メモ・コンセプトとコアピラーも送ります。',
-              style: TextStyle(fontSize: 13, color: muted, height: 1.5),
-            ),
-            const SizedBox(height: 16),
-            // 3. Google Workspace（v0.5.0: 企画メモを Google ドキュメント化）
-            GlassCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('Google Workspace',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  if (_iosGooglePreparing)
-                    Text(
-                      'この機能は準備中です。iPhoneからGoogleドキュメントへ送るためのクライアントIDが、まだこのビルドに入っていません。',
-                      style: TextStyle(fontSize: 13, color: muted, height: 1.6),
-                    )
-                  else if (!_google.isConfigured)
-                    Text(
-                      '未設定（セットアップ待ち）です。Google Cloud 側の設定が完了したビルドで有効になります。有効になると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。',
-                      style: TextStyle(fontSize: 13, color: muted, height: 1.6),
-                    )
-                  else if (_gAccount case final account?)
-                    Text(
-                      'サインイン済み（${account.email}）。企画メモの画面から Google ドキュメント化できます。アクセスは、このアプリが作ったファイルだけに限られます。',
-                      style: const TextStyle(fontSize: 13, height: 1.6),
-                    )
-                  else
-                    const Text(
-                      'サインインすると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。アクセスは、このアプリが作ったファイルだけ（drive.file）に限られます。',
-                      style: TextStyle(fontSize: 13, height: 1.6),
-                    ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'ドライブへ送る内容：タイトル・企画メモ・元メモ・質問と回答・コンセプトとコアピラー。'
-                    '企画メモの画面で送信を操作したときだけ、あなたのGoogleドライブに保存します。',
-                    style: TextStyle(fontSize: 13, color: muted, height: 1.5),
-                  ),
-                  if (_google.isConfigured && !_iosGooglePreparing) ...[
-                    const SizedBox(height: 12),
-                    if (_gAccount != null)
-                      OutlinedButton(
-                        onPressed: _gBusy ? null : _googleSignOut,
-                        child: const Text('サインアウト'),
-                      )
-                    else
-                      FilledButton.tonal(
-                        onPressed: _gBusy || !_gChecked
-                            ? null
-                            : _googleSignIn,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: accentTonalFill(context),
-                          foregroundColor: accentText,
-                        ),
-                        child: Text(_gBusy
-                            ? 'サインイン中…'
-                            : !_gChecked
-                                ? '確認中…'
-                                : 'Googleでサインイン'),
-                      ),
-                  ],
-                  if (_gMessage != null) ...[
-                    const SizedBox(height: 10),
-                    Text(_gMessage!,
-                        style: const TextStyle(fontSize: 13, height: 1.6)),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            // 5. 詳細・動作確認（開発者向け診断・テスト・モデル名を折りたたみへ隔離）
-            GlassCard(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Theme(
-                data: Theme.of(context).copyWith(
-                  dividerColor: Colors.transparent,
-                ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: const Text(
-                      '詳細・動作確認',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                // 1. 端末AI（通常面は状態1行＋未取得時は「モデルを準備する」＋確認失敗時は「質問を試す」）
+                GlassCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _model,
-                        enabled: !apiBusy,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        decoration: glassInputDecoration(
-                          context,
-                          labelText: 'モデル名',
+                      const Text(
+                        '端末AI',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        onPressed: apiBusy ? null : _saveModel,
-                        child: const Text('モデル名を保存'),
-                      ),
-                      if (_modelMessage case final message?) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          message,
-                          style: const TextStyle(fontSize: 13, height: 1.5),
-                        ),
-                      ],
-                      const SizedBox(height: 10),
-                      OutlinedButton(
-                        onPressed: apiBusy ? null : _verifyConnection,
-                        child: Text(
-                          _connection == null ? 'キーとモデルの接続を確認' : '接続を確認中…',
-                        ),
-                      ),
-                      if (_connectionMessage case final message?) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          message,
-                          style: const TextStyle(fontSize: 13, height: 1.5),
-                        ),
-                      ],
-                      const SizedBox(height: 10),
-                      OutlinedButton(
-                        onPressed: nanoBusy ? null : () => _runDiagnosis(),
-                        child: Text(_checking ? '確認中…' : '状態を確認する'),
-                      ),
-                      if (_diagnosis case final diagnosis?) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          _diagnosisSummary,
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        if (diagnosis.message.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            diagnosis.message,
-                            style: TextStyle(fontSize: 12, color: muted),
+                      const SizedBox(height: 6),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _diagnosisSummary,
+                              style: const TextStyle(fontSize: 14, height: 1.5),
+                            ),
+                          ),
+                          // 診断の表示と再確認はこのカードが正本（詳細タイルと
+                          // 二重表示しない）。再確認はアイコンだけの小さな導線。
+                          IconButton(
+                            tooltip: '状態を再確認',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.refresh, size: 20),
+                            onPressed: nanoBusy ? null : () => _runDiagnosis(),
                           ),
                         ],
+                      ),
+                      if (_diagnosis != null &&
+                          _diagnosis!.message.isNotEmpty) ...[
+                        Text(
+                          _diagnosis!.message,
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
                       ],
-                      const SizedBox(height: 10),
-                      if (_testingNano) ...[
+                      if (_preparingNano) ...[
+                        const SizedBox(height: 12),
+                        LinearProgressIndicator(value: _progress),
+                        const SizedBox(height: 8),
+                        Text(
+                          _progress == null
+                              ? 'モデルを準備しています…'
+                              : 'モデル取得中 ${(_progress! * 100).round()}%',
+                          style: TextStyle(fontSize: 13, color: muted),
+                        ),
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _cancelNano,
+                            child: const Text('中止する'),
+                          ),
+                        ),
+                      ] else if (_testingNano) ...[
+                        const SizedBox(height: 12),
                         LinearProgressIndicator(value: _progress),
                         const SizedBox(height: 8),
                         Text(
@@ -861,17 +547,46 @@ class _SettingsScreenState extends State<SettingsScreen>
                               : 'モデル取得中 ${(_progress! * 100).round()}%',
                           style: TextStyle(fontSize: 13, color: muted),
                         ),
-                        TextButton(
-                          onPressed: _cancelNano,
-                          child: const Text('中止する'),
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _cancelNano,
+                            child: const Text('中止する'),
+                          ),
                         ),
-                      ] else
-                        OutlinedButton(
+                      ] else if (_diagnosis?.status ==
+                          OnDeviceStatus.needsDownload) ...[
+                        const SizedBox(height: 12),
+                        FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: accentTonalFill(context),
+                            foregroundColor: accentText,
+                          ),
+                          onPressed: nanoBusy ? null : _prepareNano,
+                          child: const Text('モデルを準備する'),
+                        ),
+                      ] else if (_diagnosis?.status ==
+                          OnDeviceStatus.checkFailed) ...[
+                        const SizedBox(height: 12),
+                        FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: accentTonalFill(context),
+                            foregroundColor: accentText,
+                          ),
                           onPressed: nanoBusy ? null : _verifyNano,
-                          child: Text(onDeviceModelName == 'Gemini Nano'
-                              ? 'Nanoで質問を試す'
-                              : '$onDeviceModelNameで質問を試す'),
+                          child: const Text('質問を試す'),
                         ),
+                      ] else if (_diagnosis != null) ...[
+                        // 診断・テストの正本はこのカード（詳細タイルと二重表示しない）。
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: nanoBusy ? null : _verifyNano,
+                            child: const Text('質問を試す'),
+                          ),
+                        ),
+                      ],
                       if (_nanoMessage case final message?) ...[
                         const SizedBox(height: 8),
                         Text(
@@ -883,24 +598,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ),
                         ),
                       ],
-                      // v0.5.2: 生成が失敗したとき、ネイティブ例外の理由を
-                      // 診断で追えるよう保全した詳細をここにだけ出す
-                      // （ユーザー向け文面には生メッセージを出さない）。
-                      if (_nano.lastGenerationErrorDetail case final detail?) ...[
-                        const SizedBox(height: 8),
-                        const Text(
-                          '最後の生成エラーの詳細',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          detail,
-                          style: TextStyle(fontSize: 12, color: muted),
-                        ),
-                      ],
                       if (_sampleQuestion case final question?) ...[
                         const SizedBox(height: 10),
                         Text(
@@ -910,13 +607,352 @@ class _SettingsScreenState extends State<SettingsScreen>
                         const SizedBox(height: 4),
                         Text(question.text),
                       ],
-                      const SizedBox(height: 12),
                     ],
                   ),
                 ),
-              ),
-            ),
-            ],
+                const SizedBox(height: 16),
+                if (widget.store.chatGpt case final connection?) ...[
+                  _ChatGptSettings(
+                    connection: connection,
+                    privacyUrl: AppConfig.chatGptPrivacyUrl!,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                // 2. クラウドAI（キー入力＋取得先1行 → 保存 → クラウド送信スイッチ＋必須開示2要素）
+                GlassCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'クラウドAI（Gemini API）',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _key,
+                        enabled: !apiBusy,
+                        obscureText: _obscure,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        enableIMEPersonalizedLearning: false,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) {
+                          if (!apiBusy) _save();
+                        },
+                        decoration: glassInputDecoration(
+                          context,
+                          labelText: 'APIキー',
+                          suffixIcon: IconButton(
+                            tooltip: _obscure ? 'APIキーを表示' : 'APIキーを隠す',
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                            onPressed: () =>
+                                setState(() => _obscure = !_obscure),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: kButtonFill,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                        onPressed: apiBusy ? null : _save,
+                        child: const Text('保存する'),
+                      ),
+                      if (widget.store.hasRemoteKey ||
+                          widget.store.keyStorageError != null) ...[
+                        const SizedBox(height: 6),
+                        TextButton(
+                          onPressed: apiBusy ? null : _deleteKey,
+                          child: const Text('キーを削除する'),
+                        ),
+                      ],
+                      if ((_apiMessage ?? widget.store.keyStorageError)
+                          case final message?) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          message,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.5,
+                            color:
+                                widget.store.hasRemoteKey &&
+                                    !widget.store.remoteConsent &&
+                                    message.contains('スイッチをON')
+                                ? accentText
+                                : null,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      const Divider(height: 1),
+                      const SizedBox(height: 8),
+                      Material(
+                        type: MaterialType.transparency,
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('端末AIが使えないときにGemini APIを使う'),
+                          subtitle: !canToggleConsent
+                              ? Text(
+                                  'APIキーを保存するとONにできます。',
+                                  style: TextStyle(fontSize: 12, color: muted),
+                                )
+                              : null,
+                          value: widget.store.remoteConsent,
+                          onChanged: apiBusy || !canToggleConsent
+                              ? null
+                              : (value) => _edit(
+                                  () => widget.store.saveRemoteConsent(value),
+                                  () => value
+                                      ? 'クラウド送信を有効にしました。'
+                                      : 'クラウド送信を停止しました。',
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      // R-04 必須開示下限（常時表示）: ①送信対象 ②無料枠注意
+                      Text(
+                        '送信内容：タイトル・メモ・深掘りの回答をGoogleのGemini APIへ送信します。\n'
+                        '注意点：無料枠では入力がGoogleのモデル改善等に使われる場合があります。個人情報や機密情報は入力しないでください。',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: muted,
+                          height: 1.5,
+                        ),
+                      ),
+                      // 開示の詳細は常時表示せず、必要なときだけ開く（Bランク）。
+                      Theme(
+                        data: Theme.of(context)
+                            .copyWith(dividerColor: Colors.transparent),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: ExpansionTile(
+                            tilePadding: EdgeInsets.zero,
+                            childrenPadding: EdgeInsets.zero,
+                            title: const Text(
+                              '送信内容の詳細',
+                              style: TextStyle(fontSize: 13),
+                            ),
+                            children: [
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  'Gemini APIの送信内容の詳細：生成の内容に応じて、元メモ・質問と回答（過去の回を含む）・'
+                                  '過去の企画メモ・コンセプトとコアピラーも送ります。',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: muted,
+                                    height: 1.5,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                // 3. Google Workspace（v0.5.0: 企画メモを Google ドキュメント化）
+                // 未設定・準備中の間は説明文を出さず状態1行だけにする（ノイズ削減）。
+                // 説明・開示・操作は、使える状態になって初めて出す。
+                if (_iosGooglePreparing || !_google.isConfigured)
+                  GlassCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.description_outlined,
+                          size: 18,
+                          color: accentText,
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Google Workspace',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          _iosGooglePreparing ? '準備中' : '未設定（セットアップ待ち）',
+                          style: TextStyle(fontSize: 13, color: muted),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  GlassCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Google Workspace',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        if (_gAccount case final account?)
+                          Text(
+                            'サインイン済み（${account.email}）。企画メモの画面から Google ドキュメント化できます。アクセスは、このアプリが作ったファイルだけに限られます。',
+                            style: const TextStyle(fontSize: 13, height: 1.6),
+                          )
+                        else
+                          const Text(
+                            'サインインすると、完成した企画メモを Google ドキュメントとしてドライブへ送れます。アクセスは、このアプリが作ったファイルだけ（drive.file）に限られます。',
+                            style: TextStyle(fontSize: 13, height: 1.6),
+                          ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'ドライブへ送る内容：タイトル・企画メモ・元メモ・質問と回答・コンセプトとコアピラー。'
+                          '企画メモの画面で送信を操作したときだけ、あなたのGoogleドライブに保存します。',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: muted,
+                            height: 1.5,
+                          ),
+                        ),
+                        if (_google.isConfigured && !_iosGooglePreparing) ...[
+                          const SizedBox(height: 12),
+                          if (_gAccount != null)
+                            OutlinedButton(
+                              onPressed: _gBusy ? null : _googleSignOut,
+                              child: const Text('サインアウト'),
+                            )
+                          else
+                            FilledButton.tonal(
+                              onPressed: _gBusy || !_gChecked
+                                  ? null
+                                  : _googleSignIn,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: accentTonalFill(context),
+                                foregroundColor: accentText,
+                              ),
+                              child: Text(
+                                _gBusy
+                                    ? 'サインイン中…'
+                                    : !_gChecked
+                                    ? '確認中…'
+                                    : 'Googleでサインイン',
+                              ),
+                            ),
+                        ],
+                        if (_gMessage != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            _gMessage!,
+                            style: const TextStyle(fontSize: 13, height: 1.6),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                // 5. 詳細・動作確認（開発者向け診断・テスト・モデル名を折りたたみへ隔離）
+                GlassCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Theme(
+                    data: Theme.of(context)
+                        .copyWith(dividerColor: Colors.transparent),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: const Text(
+                          '詳細・動作確認',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        children: [
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _model,
+                            enabled: !apiBusy,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            decoration: glassInputDecoration(
+                              context,
+                              labelText: 'モデル名',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: apiBusy ? null : _saveModel,
+                            child: const Text('モデル名を保存'),
+                          ),
+                          if (_modelMessage case final message?) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              message,
+                              style: const TextStyle(fontSize: 13, height: 1.5),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          OutlinedButton(
+                            onPressed: apiBusy ? null : _verifyConnection,
+                            child: Text(
+                              _connection == null ? 'キーとモデルの接続を確認' : '接続を確認中…',
+                            ),
+                          ),
+                          if (_connectionMessage case final message?) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              message,
+                              style: const TextStyle(fontSize: 13, height: 1.5),
+                            ),
+                          ],
+                          // 診断結果・質問テスト・サンプル文の表示は端末AIカードが
+                          // 正本（ここでは二重表示しない）。ここに残すのは
+                          // モデル名／接続確認／エラー詳細だけ。
+                          // v0.5.2: 生成が失敗したとき、ネイティブ例外の理由を
+                          // 診断で追えるよう保全した詳細をここにだけ出す
+                          // （ユーザー向け文面には生メッセージを出さない）。
+                          if (_nano.lastGenerationErrorDetail
+                              case final detail?) ...[
+                            const SizedBox(height: 10),
+                            const Text(
+                              '最後の生成エラーの詳細',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              detail,
+                              style: TextStyle(fontSize: 12, color: muted),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

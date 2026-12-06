@@ -6,6 +6,7 @@ import 'app_config.dart';
 import 'screens/home_screen.dart';
 import 'store.dart';
 import 'widgets/glass.dart';
+import 'widgets/motion.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,6 +38,11 @@ class HorihoriApp extends StatelessWidget {
           backgroundColor: kButtonFill,
           foregroundColor: Colors.white,
         ),
+      ),
+      // 画面遷移は全画面で共通トークンに統一する（docs/MOTION.md）。
+      // iOS はプラットフォーム標準（Cupertino）の作法を尊重して既定のまま。
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {TargetPlatform.android: AppPageTransitionsBuilder()},
       ),
     );
   }

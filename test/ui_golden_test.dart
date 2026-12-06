@@ -62,25 +62,26 @@ void main() {
   }
 
   ThemeData theme() => ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: kAccent),
-        scaffoldBackgroundColor: Colors.transparent,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            backgroundColor: kButtonFill,
-            foregroundColor: Colors.white,
-          ),
-        ),
-      );
+    useMaterial3: true,
+    colorScheme: ColorScheme.fromSeed(seedColor: kAccent),
+    scaffoldBackgroundColor: Colors.transparent,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: kButtonFill,
+        foregroundColor: Colors.white,
+      ),
+    ),
+  );
 
   double relativeLuminance(Color c) {
-    double channel(double v) =>
-        v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    double channel(double v) => v <= 0.03928
+        ? v / 12.92
+        : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
     return 0.2126 * channel(c.r) +
         0.7152 * channel(c.g) +
         0.0722 * channel(c.b);
@@ -98,8 +99,10 @@ void main() {
       final store = await loadedStore();
       await tester.pumpWidget(HorihoriApp(store: store));
       await tester.pump();
-      await expectLater(find.byType(MaterialApp),
-          matchesGoldenFile('goldens/home_empty.png'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/home_empty.png'),
+      );
     });
 
     testWidgets('ホーム（アイデアあり）', (tester) async {
@@ -107,8 +110,10 @@ void main() {
       final store = await loadedStore(ideaCount: 2);
       await tester.pumpWidget(HorihoriApp(store: store));
       await tester.pump();
-      await expectLater(find.byType(MaterialApp),
-          matchesGoldenFile('goldens/home_with_ideas.png'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/home_with_ideas.png'),
+      );
     });
 
     testWidgets('設定（v0.3.2再設計）', (tester) async {
@@ -117,10 +122,12 @@ void main() {
       store.updateOnDeviceStatusCache(
         const OnDeviceCheck(OnDeviceStatus.needsDownload),
       );
-      await tester.pumpWidget(MaterialApp(
-        theme: theme(),
-        home: SettingsScreen(store: store),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: SettingsScreen(store: store),
+        ),
+      );
       await tester.pump();
       expect(find.text('端末AI'), findsOneWidget);
       expect(find.text('モデルを準備する'), findsOneWidget);
@@ -136,8 +143,10 @@ void main() {
           .position
           .jumpTo(0);
       await tester.pump();
-      await expectLater(find.byType(MaterialApp),
-          matchesGoldenFile('goldens/settings.png'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/settings.png'),
+      );
     });
 
     testWidgets('深掘り（質問表示）', (tester) async {
@@ -147,34 +156,45 @@ void main() {
         const OnDeviceCheck(OnDeviceStatus.unavailable),
       );
       final idea = store.visibleIdeas.first;
-      await tester.pumpWidget(MaterialApp(
-        theme: theme(),
-        home: DigScreen(store: store, idea: idea),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: DigScreen(store: store, idea: idea),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('0 / 5問'), findsOneWidget);
       expect(find.text('答える'), findsOneWidget);
-      await expectLater(find.byType(MaterialApp),
-          matchesGoldenFile('goldens/dig.png'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/dig.png'),
+      );
     });
 
     testWidgets('詳細', (tester) async {
       setSurface(tester);
       final store = await loadedStore(ideaCount: 1);
       final idea = store.visibleIdeas.first;
-      await tester.pumpWidget(MaterialApp(
-        theme: theme(),
-        home: DetailScreen(store: store, idea: idea),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: DetailScreen(store: store, idea: idea),
+        ),
+      );
       await tester.pump();
-      await expectLater(find.byType(MaterialApp),
-          matchesGoldenFile('goldens/detail.png'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/detail.png'),
+      );
     });
   });
 
   group('widget: 遷移と表示', () {
     test('コントラスト比: ライト・ダークのアクセント文字と主ボタンが 4.5:1 以上', () {
-      expect(contrastRatio(Colors.white, kButtonFill), greaterThanOrEqualTo(4.5));
+      expect(
+        contrastRatio(Colors.white, kButtonFill),
+        greaterThanOrEqualTo(4.5),
+      );
       expect(
         contrastRatio(kAccentDeep, const Color(0xFFF2F0EC)),
         greaterThanOrEqualTo(4.5),
@@ -211,49 +231,42 @@ void main() {
       expect(find.byType(DetailScreen), findsOneWidget);
     });
 
-    testWidgets('設定の診断ボタン（詳細・動作確認内）で状態表示が出る', (tester) async {
+    testWidgets('設定の診断結果は端末AIカードに出る（詳細タイルと二重表示しない）', (tester) async {
       setSurface(tester);
       final store = await loadedStore();
       store.updateOnDeviceStatusCache(
         const OnDeviceCheck(OnDeviceStatus.unavailable),
       );
-      await tester.pumpWidget(MaterialApp(
-        theme: theme(),
-        home: SettingsScreen(store: store),
-      ));
-      await tester.pump();
-      await tester.scrollUntilVisible(
-        find.text('詳細・動作確認'),
-        120,
-        scrollable: find.byType(Scrollable).first,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: SettingsScreen(store: store),
+        ),
       );
-      await tester.ensureVisible(find.text('詳細・動作確認'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('詳細・動作確認'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('状態を確認する'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('状態を確認する'));
+      await tester.pump();
+      // 診断の表示と再確認は端末AIカードが正本（詳細タイル側の
+      // 「状態を確認する」ボタンと診断の二重表示は廃止した）。
+      await tester.tap(find.byTooltip('状態を再確認'));
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(seconds: 1));
       }
-      expect(find.textContaining('AICoreの状態を確認できませんでした'),
-          findsOneWidget);
+      expect(find.textContaining('AICoreの状態を確認できませんでした'), findsOneWidget);
+      expect(find.text('状態を確認する'), findsNothing);
     });
 
-    testWidgets('Nanoの試用（詳細・動作確認内）で生成したサンプル質問を表示する', (tester) async {
+    testWidgets('Nanoの試用（端末AIカード）で生成したサンプル質問を表示する', (tester) async {
       setSurface(tester);
       const channel = MethodChannel('flutter_device_ai');
-      final messenger = TestDefaultBinaryMessengerBinding.instance
-          .defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
         return switch (call.method) {
           'getAvailability' => {'status': 'available', 'reason': 'ready'},
           'getPlatformInfo' => {'backend': 'androidMlKitGenAi'},
           'sessionCountTokens' => 100,
           'sessionGetResponse' => {
-              'text': '{"id":"q1","text":"どこを歩く？","choices":["公園","川","街"]}',
-            },
+            'text': '{"id":"q1","text":"どこを歩く？","choices":["公園","川","街"]}',
+          },
           _ => null,
         };
       });
@@ -262,23 +275,17 @@ void main() {
       store.updateOnDeviceStatusCache(
         const OnDeviceCheck(OnDeviceStatus.available),
       );
-      await tester.pumpWidget(MaterialApp(
-        theme: theme(),
-        home: SettingsScreen(store: store),
-      ));
-      await tester.pump();
-      await tester.scrollUntilVisible(
-        find.text('詳細・動作確認'),
-        120,
-        scrollable: find.byType(Scrollable).first,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: SettingsScreen(store: store),
+        ),
       );
-      await tester.ensureVisible(find.text('詳細・動作確認'));
+      await tester.pump();
+      // 質問テストの置き場所は端末AIカードに一本化した（旧・詳細タイル内ボタンは廃止）。
+      await tester.ensureVisible(find.widgetWithText(TextButton, '質問を試す'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('詳細・動作確認'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Nanoで質問を試す'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Nanoで質問を試す'));
+      await tester.tap(find.widgetWithText(TextButton, '質問を試す'));
       await tester.pumpAndSettle();
 
       expect(find.text('Gemini Nanoで生成できました'), findsOneWidget);
@@ -292,16 +299,26 @@ void main() {
       store.updateOnDeviceStatusCache(
         const OnDeviceCheck(OnDeviceStatus.unavailable),
       );
-      await tester.pumpWidget(MaterialApp(
-        theme: theme(),
-        home: SettingsScreen(store: store),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: SettingsScreen(store: store),
+        ),
+      );
       await tester.pump();
 
       expect(find.textContaining('送信内容：'), findsOneWidget);
       expect(find.textContaining('注意点：'), findsOneWidget);
       expect(find.textContaining('GoogleのGemini APIへ送信します'), findsOneWidget);
-      expect(find.textContaining('Google AI Studio'), findsOneWidget);
+      // 「AI Studioで取得できます」の案内文は廃止（キー欄＋保存で伝わる）。
+      expect(find.textContaining('Google AI Studio'), findsNothing);
+      // 開示の詳細は常時表示せず、「送信内容の詳細」を開いたときだけ出す。
+      expect(find.textContaining('過去の企画メモ・コンセプトとコアピラーも送ります'), findsNothing);
+      await tester.ensureVisible(find.text('送信内容の詳細'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('送信内容の詳細'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('過去の企画メモ・コンセプトとコアピラーも送ります'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).first, 'test-api-key-123');
       await tester.ensureVisible(find.text('保存する'));
@@ -320,10 +337,12 @@ void main() {
         const OnDeviceCheck(OnDeviceStatus.unavailable),
       );
       final idea = store.visibleIdeas.first;
-      await tester.pumpWidget(MaterialApp(
-        theme: theme(),
-        home: DigScreen(store: store, idea: idea),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: DigScreen(store: store, idea: idea),
+        ),
+      );
       await tester.pumpAndSettle();
 
       // 1行ヘッダの現在値チップをタップ → ガラス調整シート
@@ -355,18 +374,16 @@ void main() {
           id: 's1',
           startedAt: DateTime(2026, 11, 24),
           answers: [
-            const QaEntry(
-              questionId: 'who',
-              question: '誰が使う？',
-              answer: '自分',
-            ),
+            const QaEntry(questionId: 'who', question: '誰が使う？', answer: '自分'),
           ],
         ),
       );
-      await tester.pumpWidget(MaterialApp(
-        theme: theme(),
-        home: DetailScreen(store: store, idea: idea),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: DetailScreen(store: store, idea: idea),
+        ),
+      );
       await tester.pump();
 
       expect(find.text('つづきを掘る'), findsOneWidget);
@@ -393,10 +410,12 @@ void main() {
             source: AnswerSource.onDevice,
           ),
         );
-        await tester.pumpWidget(MaterialApp(
-          theme: theme(),
-          home: DetailScreen(store: store, idea: idea),
-        ));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme(),
+            home: DetailScreen(store: store, idea: idea),
+          ),
+        );
         await tester.pump();
 
         expect(find.text('端末AI'), findsOneWidget);
@@ -413,18 +432,22 @@ void main() {
     testWidgets('アーカイブ空状態と開発指示書画面が崩れず表示される', (tester) async {
       setSurface(tester);
       final store = await loadedStore(ideaCount: 1);
-      await tester.pumpWidget(MaterialApp(
-        theme: theme(),
-        home: ArchiveScreen(store: store),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: ArchiveScreen(store: store),
+        ),
+      );
       await tester.pump();
       expect(find.text('アーカイブはありません'), findsOneWidget);
       expect(find.text('📦'), findsNothing);
 
-      await tester.pumpWidget(MaterialApp(
-        theme: theme(),
-        home: DevBriefScreen(idea: store.visibleIdeas.first),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme(),
+          home: DevBriefScreen(idea: store.visibleIdeas.first),
+        ),
+      );
       await tester.pump();
       expect(find.text('コピー'), findsOneWidget);
     });

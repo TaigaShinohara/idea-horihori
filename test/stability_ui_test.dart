@@ -133,54 +133,55 @@ void main() {
   });
 
   group('SettingsScreen stability', () {
-    testWidgets('_runDiagnosis resets _checking and shows checkFailed on throw', (
-      tester,
-    ) async {
-      final store = _TestIdeaStore(client: _ThrowingOnDeviceClient());
-      await store.load();
+    testWidgets(
+      '_runDiagnosis resets _checking and shows checkFailed on throw',
+      (tester) async {
+        final store = _TestIdeaStore(client: _ThrowingOnDeviceClient());
+        await store.load();
 
-      await tester.pumpWidget(_wrapApp(SettingsScreen(store: store)));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(_wrapApp(SettingsScreen(store: store)));
+        await tester.pumpAndSettle();
 
-      expect(
-        find.text('AIの優先順：端末AI → Gemini API → 定型'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('AICoreの状態を確認できませんでした（使えないと確定ではありません）。下の「質問を試す」で、実際に生成できるか確かめられます。'),
-        findsOneWidget,
-      );
-      expect(find.widgetWithText(FilledButton, '質問を試す'), findsOneWidget);
-      await tester.dragUntilVisible(
-        find.text('詳細・動作確認'),
-        find.byType(ListView),
-        const Offset(0, -100),
-      );
-      await tester.ensureVisible(find.text('詳細・動作確認'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('詳細・動作確認'));
-      await tester.pumpAndSettle();
+        // AI優先順の説明文は要約カードと重複するため廃止した（ノイズ削減）。
+        expect(find.text('AIの優先順：端末AI → Gemini API → 定型'), findsNothing);
+        expect(
+          find.text(
+            'AICoreの状態を確認できませんでした（使えないと確定ではありません）。下の「質問を試す」で、実際に生成できるか確かめられます。',
+          ),
+          findsOneWidget,
+        );
+        expect(find.widgetWithText(FilledButton, '質問を試す'), findsOneWidget);
+        await tester.dragUntilVisible(
+          find.text('詳細・動作確認'),
+          find.byType(ListView),
+          const Offset(0, -100),
+        );
+        await tester.ensureVisible(find.text('詳細・動作確認'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('詳細・動作確認'));
+        await tester.pumpAndSettle();
 
-      await tester.dragUntilVisible(
-        find.text('モデル名を保存'),
-        find.byType(ListView),
-        const Offset(0, -100),
-      );
-      expect(
-        find.widgetWithText(OutlinedButton, 'モデル名を保存'),
-        findsOneWidget,
-      );
+        await tester.dragUntilVisible(
+          find.text('モデル名を保存'),
+          find.byType(ListView),
+          const Offset(0, -100),
+        );
+        expect(find.widgetWithText(OutlinedButton, 'モデル名を保存'), findsOneWidget);
 
-      await tester.dragUntilVisible(
-        find.text('状態を確認する'),
-        find.byType(ListView),
-        const Offset(0, -100),
-      );
-      final button = tester.widget<OutlinedButton>(
-        find.widgetWithText(OutlinedButton, '状態を確認する'),
-      );
-      expect(button.onPressed, isNotNull);
-    });
+        // 詳細タイルに残すのはモデル名／接続確認／エラー詳細だけ。
+        // 診断の再確認ボタンと結果表示は端末AIカードが正本（二重表示の廃止）。
+        await tester.dragUntilVisible(
+          find.text('キーとモデルの接続を確認'),
+          find.byType(ListView),
+          const Offset(0, -100),
+        );
+        final button = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, 'キーとモデルの接続を確認'),
+        );
+        expect(button.onPressed, isNotNull);
+        expect(find.text('状態を確認する'), findsNothing);
+      },
+    );
 
     testWidgets('PopScope prevents pop while _editing is in flight', (
       tester,
@@ -260,30 +261,31 @@ void main() {
       expect(find.byTooltip('APIキーを表示'), findsOneWidget);
     });
 
-    testWidgets('reports failed legacy cleanup and lets users retry without signing in', (
-      tester,
-    ) async {
-      final secrets = _MemorySecretStore()..failLegacyDelete = true;
-      await secrets.write('chatgpt_refresh_token', 'old-fixture');
-      final store = _TestIdeaStore(secrets: secrets);
-      await store.load();
-      store.updateOnDeviceStatusCache(
-        const OnDeviceCheck(OnDeviceStatus.unavailable),
-      );
+    testWidgets(
+      'reports failed legacy cleanup and lets users retry without signing in',
+      (tester) async {
+        final secrets = _MemorySecretStore()..failLegacyDelete = true;
+        await secrets.write('chatgpt_refresh_token', 'old-fixture');
+        final store = _TestIdeaStore(secrets: secrets);
+        await store.load();
+        store.updateOnDeviceStatusCache(
+          const OnDeviceCheck(OnDeviceStatus.unavailable),
+        );
 
-      await tester.pumpWidget(_wrapApp(SettingsScreen(store: store)));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(_wrapApp(SettingsScreen(store: store)));
+        await tester.pumpAndSettle();
 
-      expect(find.text('現在：定型モード（設定なしでも使えます）'), findsOneWidget);
-      expect(find.text('ChatGPTでサインイン'), findsNothing);
-      expect(find.textContaining('削除を確認できませんでした'), findsOneWidget);
-      secrets.failLegacyDelete = false;
-      await tester.tap(find.text('認証情報の削除を再試行'));
-      await tester.pumpAndSettle();
-      expect(await secrets.read('chatgpt_refresh_token'), isNull);
-      expect(find.text('認証情報の削除を再試行'), findsNothing);
-      expect(find.textContaining('認証情報は残っていません'), findsOneWidget);
-    });
+        expect(find.text('現在：定型モード（設定なしでも使えます）'), findsOneWidget);
+        expect(find.text('ChatGPTでサインイン'), findsNothing);
+        expect(find.textContaining('削除を確認できませんでした'), findsOneWidget);
+        secrets.failLegacyDelete = false;
+        await tester.tap(find.text('認証情報の削除を再試行'));
+        await tester.pumpAndSettle();
+        expect(await secrets.read('chatgpt_refresh_token'), isNull);
+        expect(find.text('認証情報の削除を再試行'), findsNothing);
+        expect(find.textContaining('認証情報は残っていません'), findsOneWidget);
+      },
+    );
   });
 
   group('ArchiveScreen stability', () {
@@ -314,207 +316,203 @@ void main() {
   });
 
   group('DigScreen stability', () {
-    testWidgets('_DigOptionsSheet reverts selection and shows error on failure', (
-      tester,
-    ) async {
-      final store = _TestIdeaStore(failSaveDigStyle: true);
-      await store.load();
-      final idea = _sampleIdea();
-      idea.sessions.add(
-        DigSession(
-          id: 's1',
-          startedAt: DateTime(2026, 11, 24),
-          pendingQuestion: const DigQuestion(
-            id: 'q1',
-            text: '誰のため？',
-            choices: ['自分', '友達', '家族'],
-            source: AnswerSource.local,
+    testWidgets(
+      '_DigOptionsSheet reverts selection and shows error on failure',
+      (tester) async {
+        final store = _TestIdeaStore(failSaveDigStyle: true);
+        await store.load();
+        final idea = _sampleIdea();
+        idea.sessions.add(
+          DigSession(
+            id: 's1',
+            startedAt: DateTime(2026, 11, 24),
+            pendingQuestion: const DigQuestion(
+              id: 'q1',
+              text: '誰のため？',
+              choices: ['自分', '友達', '家族'],
+              source: AnswerSource.local,
+            ),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpWidget(
-        _wrapApp(DigScreen(store: store, idea: idea)),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(_wrapApp(DigScreen(store: store, idea: idea)));
+        await tester.pumpAndSettle();
 
-      // Open options sheet
-      await tester.tap(find.text('友達・通常'));
-      await tester.pumpAndSettle();
+        // Open options sheet
+        await tester.tap(find.text('友達・通常'));
+        await tester.pumpAndSettle();
 
-      // Tap '上司モード' which fails to save
-      await tester.tap(find.text('上司モード'));
-      await tester.pumpAndSettle();
+        // Tap '上司モード' which fails to save
+        await tester.tap(find.text('上司モード'));
+        await tester.pumpAndSettle();
 
-      // Reverted back to '友達モード' and error shown inside sheet
-      final friendChip = tester.widget<ChoiceChip>(
-        find.widgetWithText(ChoiceChip, '友達モード'),
-      );
-      final bossChip = tester.widget<ChoiceChip>(
-        find.widgetWithText(ChoiceChip, '上司モード'),
-      );
-      expect(friendChip.selected, isTrue);
-      expect(bossChip.selected, isFalse);
-      expect(find.text('変更を保存できませんでした。もう一度お試しください。'), findsOneWidget);
-    });
+        // Reverted back to '友達モード' and error shown inside sheet
+        final friendChip = tester.widget<ChoiceChip>(
+          find.widgetWithText(ChoiceChip, '友達モード'),
+        );
+        final bossChip = tester.widget<ChoiceChip>(
+          find.widgetWithText(ChoiceChip, '上司モード'),
+        );
+        expect(friendChip.selected, isTrue);
+        expect(bossChip.selected, isFalse);
+        expect(find.text('変更を保存できませんでした。もう一度お試しください。'), findsOneWidget);
+      },
+    );
 
-    testWidgets('DigScreen handles narrow screen + large textScale + bottom inset', (
-      tester,
-    ) async {
-      final store = _TestIdeaStore();
-      await store.load();
-      final idea = _sampleIdea();
-      idea.sessions.add(
-        DigSession(
-          id: 's1',
-          startedAt: DateTime(2026, 11, 24),
-          pendingQuestion: const DigQuestion(
-            id: 'q1',
-            text: '誰のため？',
-            choices: ['自分', '友達', '家族'],
-            source: AnswerSource.local,
+    testWidgets(
+      'DigScreen handles narrow screen + large textScale + bottom inset',
+      (tester) async {
+        final store = _TestIdeaStore();
+        await store.load();
+        final idea = _sampleIdea();
+        idea.sessions.add(
+          DigSession(
+            id: 's1',
+            startedAt: DateTime(2026, 11, 24),
+            pendingQuestion: const DigQuestion(
+              id: 'q1',
+              text: '誰のため？',
+              choices: ['自分', '友達', '家族'],
+              source: AnswerSource.local,
+            ),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpWidget(
-        _wrapApp(
-          DigScreen(store: store, idea: idea),
-          width: 320,
-          textScale: 2.0,
-          viewPadding: const EdgeInsets.only(bottom: 34),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          _wrapApp(
+            DigScreen(store: store, idea: idea),
+            width: 320,
+            textScale: 2.0,
+            viewPadding: const EdgeInsets.only(bottom: 34),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-    });
+        expect(tester.takeException(), isNull);
+      },
+    );
 
-    testWidgets('DigScreen keeps settings button even after keyGuideShown and shows phase label', (
-      tester,
-    ) async {
-      final completer = Completer<DigQuestion>();
-      final backend = _PhaseTestBackend(completer);
-      final store = _TestIdeaStore(customBackend: backend);
-      await store.load();
-      await store.markKeyGuideShown();
-      final idea = await store.addIdea('アイデアタイトル', '');
+    testWidgets(
+      'DigScreen keeps settings button even after keyGuideShown and shows phase label',
+      (tester) async {
+        final completer = Completer<DigQuestion>();
+        final backend = _PhaseTestBackend(completer);
+        final store = _TestIdeaStore(customBackend: backend);
+        await store.load();
+        await store.markKeyGuideShown();
+        final idea = await store.addIdea('アイデアタイトル', '');
 
-      await tester.pumpWidget(
-        _wrapApp(DigScreen(store: store, idea: idea)),
-      );
-      await tester.pump();
-
-      backend.onPhase?.call(AiPhase.onDevice);
-      await tester.pump();
-      expect(find.text('端末AIで考えています…'), findsOneWidget);
-
-      backend.onPhase?.call(AiPhase.cloud);
-      await tester.pump();
-      expect(find.text('Geminiで考えています…'), findsOneWidget);
-
-      backend.lastSource = AnswerSource.local;
-      completer.complete(
-        const DigQuestion(
-          id: 'q1',
-          text: '誰のため？',
-          choices: ['自分', '友達', '家族'],
-          source: AnswerSource.local,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('設定を開く'), findsOneWidget);
-      final semantics = tester.ensureSemantics();
-      try {
+        await tester.pumpWidget(_wrapApp(DigScreen(store: store, idea: idea)));
         await tester.pump();
-        final chipFinder = find.bySemanticsLabel('掘り方と視点を変更。現在：友達・通常');
-        expect(chipFinder, findsOneWidget);
-        expect(tester.getSize(chipFinder).height, greaterThanOrEqualTo(48));
-      } finally {
-        semantics.dispose();
-      }
-    });
 
-    testWidgets('DigScreen shows a Gemini key error with settings button and checkpoint answer preview', (
-      tester,
-    ) async {
-      final backend = _GeminiKeyErrorTestBackend();
-      final store = _TestIdeaStore(customBackend: backend);
-      await store.load();
-      final idea = await store.addIdea('散歩メモ', '');
+        backend.onPhase?.call(AiPhase.onDevice);
+        await tester.pump();
+        expect(find.text('端末AIで考えています…'), findsOneWidget);
 
-      await tester.pumpWidget(
-        _wrapApp(DigScreen(store: store, idea: idea)),
-      );
-      await tester.pumpAndSettle();
+        backend.onPhase?.call(AiPhase.cloud);
+        await tester.pump();
+        expect(find.text('Geminiで考えています…'), findsOneWidget);
 
-      expect(
-        find.text(GeminiFailure.invalidKey.message),
-        findsOneWidget,
-      );
-      expect(find.text('設定を開く'), findsOneWidget);
+        backend.lastSource = AnswerSource.local;
+        completer.complete(
+          const DigQuestion(
+            id: 'q1',
+            text: '誰のため？',
+            choices: ['自分', '友達', '家族'],
+            source: AnswerSource.local,
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), '朝の散歩で使いたい');
-      await tester.pump();
-      await tester.ensureVisible(find.text('答える'));
-      await tester.pump();
-      await tester.tap(find.text('答える'));
-      await tester.pumpAndSettle();
+        expect(find.text('設定を開く'), findsOneWidget);
+        final semantics = tester.ensureSemantics();
+        try {
+          await tester.pump();
+          final chipFinder = find.bySemanticsLabel('掘り方と視点を変更。現在：友達・通常');
+          expect(chipFinder, findsOneWidget);
+          expect(tester.getSize(chipFinder).height, greaterThanOrEqualTo(48));
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
 
-      expect(find.text('ここまでの回答を保存しました'), findsOneWidget);
-      expect(find.text('A: 朝の散歩で使いたい'), findsOneWidget);
-      expect(find.text('もう1問'), findsOneWidget);
-      expect(find.text('ここまでをまとめる'), findsOneWidget);
-    });
+    testWidgets(
+      'DigScreen shows a Gemini key error with settings button and checkpoint answer preview',
+      (tester) async {
+        final backend = _GeminiKeyErrorTestBackend();
+        final store = _TestIdeaStore(customBackend: backend);
+        await store.load();
+        final idea = await store.addIdea('散歩メモ', '');
+
+        await tester.pumpWidget(_wrapApp(DigScreen(store: store, idea: idea)));
+        await tester.pumpAndSettle();
+
+        expect(find.text(GeminiFailure.invalidKey.message), findsOneWidget);
+        expect(find.text('設定を開く'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), '朝の散歩で使いたい');
+        await tester.pump();
+        await tester.ensureVisible(find.text('答える'));
+        await tester.pump();
+        await tester.tap(find.text('答える'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('ここまでの回答を保存しました'), findsOneWidget);
+        expect(find.text('A: 朝の散歩で使いたい'), findsOneWidget);
+        expect(find.text('もう1問'), findsOneWidget);
+        expect(find.text('ここまでをまとめる'), findsOneWidget);
+      },
+    );
   });
 
   group('HomeScreen & MemoReviewPane stability', () {
-    testWidgets('HomeScreen shows 3-step guide on empty state and review action for open draft', (
-      tester,
-    ) async {
-      final store = _TestIdeaStore();
-      await store.load();
+    testWidgets(
+      'HomeScreen shows 3-step guide on empty state and review action for open draft',
+      (tester) async {
+        final store = _TestIdeaStore();
+        await store.load();
 
-      await tester.pumpWidget(_wrapApp(HomeScreen(store: store)));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(_wrapApp(HomeScreen(store: store)));
+        await tester.pumpAndSettle();
 
-      expect(find.text('1行メモ'), findsOneWidget);
-      expect(find.text('質問に答える'), findsOneWidget);
-      expect(find.text('企画メモ'), findsOneWidget);
+        expect(find.text('1行メモ'), findsOneWidget);
+        expect(find.text('質問に答える'), findsOneWidget);
+        expect(find.text('企画メモ'), findsOneWidget);
 
-      final idea = await store.addIdea('テスト企画', 'メモ');
-      idea.sessions.add(
-        DigSession(
-          id: 's1',
-          startedAt: DateTime(2026, 11, 27),
-          reviewOpen: true,
-          reviewDraft: MemoDraft(
-            revision: 'rev1',
-            memo: PlanMemo(
-              what: 'テスト',
-              who: '',
-              why: '',
-              how: '',
-              nextStep: '',
-              openQuestions: '',
-              createdAt: DateTime(2026, 11, 27),
-              version: 1,
-              input: MemoInput(
-                title: 'テスト企画',
-                note: 'メモ',
-                sessionId: 's1',
-                answerCount: 0,
+        final idea = await store.addIdea('テスト企画', 'メモ');
+        idea.sessions.add(
+          DigSession(
+            id: 's1',
+            startedAt: DateTime(2026, 11, 27),
+            reviewOpen: true,
+            reviewDraft: MemoDraft(
+              revision: 'rev1',
+              memo: PlanMemo(
+                what: 'テスト',
+                who: '',
+                why: '',
+                how: '',
+                nextStep: '',
+                openQuestions: '',
+                createdAt: DateTime(2026, 11, 27),
+                version: 1,
+                input: MemoInput(
+                  title: 'テスト企画',
+                  note: 'メモ',
+                  sessionId: 's1',
+                  answerCount: 0,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await store.updateIdea(idea);
-      await tester.pumpAndSettle();
+        );
+        await store.updateIdea(idea);
+        await tester.pumpAndSettle();
 
-      expect(find.text('下書きを確認'), findsOneWidget);
-    });
+        expect(find.text('下書きを確認'), findsOneWidget);
+      },
+    );
 
     testWidgets('MemoReviewPane keeps save button visible without scrolling', (
       tester,
@@ -556,226 +554,227 @@ void main() {
   });
 
   group('DetailScreen stability', () {
-    testWidgets('DetailScreen handles narrow screen + large textScale without overflow', (
-      tester,
-    ) async {
-      final store = _TestIdeaStore();
-      await store.load();
-      final idea = _sampleIdea(
-        memos: [
-          PlanMemo(
-            what: '何を作る',
-            who: '誰に',
-            why: 'なぜ',
-            how: 'どうやって',
-            nextStep: '次の一歩',
-            createdAt: DateTime(2026, 11, 24),
-            version: 1,
-            source: AnswerSource.local,
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(
-        _wrapApp(
-          DetailScreen(store: store, idea: idea),
-          width: 320,
-          textScale: 2.0,
-          viewPadding: const EdgeInsets.only(bottom: 34),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('_NameCandidatesSheet applies title and shows SnackBar safely', (
-      tester,
-    ) async {
-      final store = _TestIdeaStore();
-      await store.load();
-      final idea = _sampleIdea(
-        memos: [
-          PlanMemo(
-            what: '朝の支度',
-            who: '忙しい人',
-            why: '迷わないため',
-            how: '通知する',
-            nextStep: '試す',
-            createdAt: DateTime(2026, 11, 24),
-            version: 1,
-            source: AnswerSource.local,
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(
-        _wrapApp(DetailScreen(store: store, idea: idea)),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('名前候補'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('タイトルにする').first);
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('変更する'));
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      expect(find.byType(SnackBar), findsOneWidget);
-    });
-
-    testWidgets('_NameCandidatesSheet shows paused notice on AiCancelled and copy notice inside sheet', (
-      tester,
-    ) async {
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') return null;
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
-      final namesCompleter = Completer<List<String>>();
-      final backend = _NameSheetTestBackend(namesCompleter);
-      final store = _TestIdeaStore(customBackend: backend);
-      await store.load();
-      final idea = _sampleIdea(
-        memos: [
-          PlanMemo(
-            what: '朝の支度',
-            who: '忙しい人',
-            why: '迷わないため',
-            how: '通知する',
-            nextStep: '試す',
-            createdAt: DateTime(2026, 11, 24),
-            version: 1,
-            ease: 2,
-            spark: 3,
-            source: AnswerSource.local,
-          ),
-          PlanMemo(
-            what: '朝の支度v2',
-            who: '忙しい人',
-            why: '迷わないため',
-            how: '通知する',
-            nextStep: '試す',
-            createdAt: DateTime(2026, 11, 25),
-            version: 2,
-            source: AnswerSource.local,
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(
-        _wrapApp(DetailScreen(store: store, idea: idea)),
-      );
-      await tester.pumpAndSettle();
-
-      // 旧メモの Semantics チェック
-      await tester.dragUntilVisible(
-        find.text('メモ v1'),
-        find.byType(ListView),
-        const Offset(0, -100),
-      );
-      // v0.6.0: コンセプト欄ぶん内容が長くなり、dragUntilVisible の停止位置が
-      // 実際のビューポート（600px）下端の外になりタップが外れるため、
-      // タイルを実ビューポート内へもう少し送ってからタップする（検証内容は不変）。
-      await tester.drag(find.byType(ListView), const Offset(0, -200));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('メモ v1'));
-      await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('作りやすさ 3段階中2'), findsOneWidget);
-      expect(find.bySemanticsLabel('ワクワク度 3段階中3'), findsOneWidget);
-
-      await tester.dragUntilVisible(
-        find.text('名前候補'),
-        find.byType(ListView),
-        const Offset(0, 100),
-      );
-      await tester.tap(find.text('名前候補'));
-      await tester.pump();
-      await tester.pump();
-
-      backend.onPhase?.call(AiPhase.cloud);
-      await tester.pump();
-      expect(find.text('Geminiで名前の候補を考えています…'), findsOneWidget);
-
-      namesCompleter.completeError(const AiCancelled());
-      await tester.pumpAndSettle();
-      expect(find.text('生成を中断しました。再開できます。'), findsOneWidget);
-      expect(find.text('再開する'), findsOneWidget);
-
-      backend.nextNames = Future.value(['アサラク', 'モニアプ', 'シタクン']);
-      await tester.tap(find.text('再開する'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byTooltip('アサラクをコピー'));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('「アサラク」をコピーしました'), findsOneWidget);
-      expect(find.byType(SnackBar), findsNothing);
-      await tester.pump(const Duration(seconds: 4));
-    });
-
-    testWidgets('DetailScreen hides duplicate session history for latest memo and avoids empty dashes', (
-      tester,
-    ) async {
-      final store = _TestIdeaStore();
-      await store.load();
-      final idea = Idea(
-        id: 'dup-test',
-        title: '重複確認',
-        createdAt: DateTime(2026, 11, 27),
-        sessions: [
-          DigSession(
-            id: 's1',
-            startedAt: DateTime(2026, 11, 27),
-            finished: true,
-            answers: const [
-              QaEntry(questionId: 'q1', question: '場面は？', answer: '朝'),
-            ],
-          ),
-        ],
-        memos: [
-          PlanMemo(
-            what: '',
-            who: '',
-            why: '',
-            how: '',
-            nextStep: '',
-            openQuestions: '',
-            createdAt: DateTime(2026, 11, 27),
-            version: 1,
-            source: AnswerSource.local,
-            input: const MemoInput(
-              title: '重複確認',
-              note: '元のメモ',
-              sessionId: 's1',
-              answerCount: 1,
+    testWidgets(
+      'DetailScreen handles narrow screen + large textScale without overflow',
+      (tester) async {
+        final store = _TestIdeaStore();
+        await store.load();
+        final idea = _sampleIdea(
+          memos: [
+            PlanMemo(
+              what: '何を作る',
+              who: '誰に',
+              why: 'なぜ',
+              how: 'どうやって',
+              nextStep: '次の一歩',
+              createdAt: DateTime(2026, 11, 24),
+              version: 1,
+              source: AnswerSource.local,
             ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _wrapApp(
+            DetailScreen(store: store, idea: idea),
+            width: 320,
+            textScale: 2.0,
+            viewPadding: const EdgeInsets.only(bottom: 34),
           ),
-        ],
-      );
+        );
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        _wrapApp(DetailScreen(store: store, idea: idea)),
-      );
-      await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
 
-      expect(find.text('深掘りの記録'), findsNothing);
-      expect(
-        find.text('まだ整理中のメモです。「元メモと回答」に記録が残っています。'),
-        findsOneWidget,
-      );
-      expect(find.text('—'), findsNothing);
-    });
+    testWidgets(
+      '_NameCandidatesSheet applies title and shows SnackBar safely',
+      (tester) async {
+        final store = _TestIdeaStore();
+        await store.load();
+        final idea = _sampleIdea(
+          memos: [
+            PlanMemo(
+              what: '朝の支度',
+              who: '忙しい人',
+              why: '迷わないため',
+              how: '通知する',
+              nextStep: '試す',
+              createdAt: DateTime(2026, 11, 24),
+              version: 1,
+              source: AnswerSource.local,
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _wrapApp(DetailScreen(store: store, idea: idea)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('名前候補'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('タイトルにする').first);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('変更する'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(SnackBar), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '_NameCandidatesSheet shows paused notice on AiCancelled and copy notice inside sheet',
+      (tester) async {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') return null;
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        final namesCompleter = Completer<List<String>>();
+        final backend = _NameSheetTestBackend(namesCompleter);
+        final store = _TestIdeaStore(customBackend: backend);
+        await store.load();
+        final idea = _sampleIdea(
+          memos: [
+            PlanMemo(
+              what: '朝の支度',
+              who: '忙しい人',
+              why: '迷わないため',
+              how: '通知する',
+              nextStep: '試す',
+              createdAt: DateTime(2026, 11, 24),
+              version: 1,
+              ease: 2,
+              spark: 3,
+              source: AnswerSource.local,
+            ),
+            PlanMemo(
+              what: '朝の支度v2',
+              who: '忙しい人',
+              why: '迷わないため',
+              how: '通知する',
+              nextStep: '試す',
+              createdAt: DateTime(2026, 11, 25),
+              version: 2,
+              source: AnswerSource.local,
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _wrapApp(DetailScreen(store: store, idea: idea)),
+        );
+        await tester.pumpAndSettle();
+
+        // 旧メモの Semantics チェック
+        await tester.dragUntilVisible(
+          find.text('メモ v1'),
+          find.byType(ListView),
+          const Offset(0, -100),
+        );
+        // v0.6.0: コンセプト欄ぶん内容が長くなり、dragUntilVisible の停止位置が
+        // 実際のビューポート（600px）下端の外になりタップが外れるため、
+        // タイルを実ビューポート内へもう少し送ってからタップする（検証内容は不変）。
+        await tester.drag(find.byType(ListView), const Offset(0, -200));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('メモ v1'));
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('作りやすさ 3段階中2'), findsOneWidget);
+        expect(find.bySemanticsLabel('ワクワク度 3段階中3'), findsOneWidget);
+
+        await tester.dragUntilVisible(
+          find.text('名前候補'),
+          find.byType(ListView),
+          const Offset(0, 100),
+        );
+        await tester.tap(find.text('名前候補'));
+        await tester.pump();
+        await tester.pump();
+
+        backend.onPhase?.call(AiPhase.cloud);
+        await tester.pump();
+        expect(find.text('Geminiで名前の候補を考えています…'), findsOneWidget);
+
+        namesCompleter.completeError(const AiCancelled());
+        await tester.pumpAndSettle();
+        expect(find.text('生成を中断しました。再開できます。'), findsOneWidget);
+        expect(find.text('再開する'), findsOneWidget);
+
+        backend.nextNames = Future.value(['アサラク', 'モニアプ', 'シタクン']);
+        await tester.tap(find.text('再開する'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('アサラクをコピー'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('「アサラク」をコピーしました'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+        await tester.pump(const Duration(seconds: 4));
+      },
+    );
+
+    testWidgets(
+      'DetailScreen hides duplicate session history for latest memo and avoids empty dashes',
+      (tester) async {
+        final store = _TestIdeaStore();
+        await store.load();
+        final idea = Idea(
+          id: 'dup-test',
+          title: '重複確認',
+          createdAt: DateTime(2026, 11, 27),
+          sessions: [
+            DigSession(
+              id: 's1',
+              startedAt: DateTime(2026, 11, 27),
+              finished: true,
+              answers: const [
+                QaEntry(questionId: 'q1', question: '場面は？', answer: '朝'),
+              ],
+            ),
+          ],
+          memos: [
+            PlanMemo(
+              what: '',
+              who: '',
+              why: '',
+              how: '',
+              nextStep: '',
+              openQuestions: '',
+              createdAt: DateTime(2026, 11, 27),
+              version: 1,
+              source: AnswerSource.local,
+              input: const MemoInput(
+                title: '重複確認',
+                note: '元のメモ',
+                sessionId: 's1',
+                answerCount: 1,
+              ),
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _wrapApp(DetailScreen(store: store, idea: idea)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('深掘りの記録'), findsNothing);
+        expect(find.text('まだ整理中のメモです。「元メモと回答」に記録が残っています。'), findsOneWidget);
+        expect(find.text('—'), findsNothing);
+      },
+    );
   });
 }
 

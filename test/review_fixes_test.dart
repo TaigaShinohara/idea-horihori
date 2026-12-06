@@ -55,7 +55,10 @@ void main() {
   };
 
   test('壊れた回答と企画メモだけを飛ばし、読める内容は残す', () async {
-    final raw = jsonEncode([readableIdea(), {'id': 7, 'title': '壊れた件'}]);
+    final raw = jsonEncode([
+      readableIdea(),
+      {'id': 7, 'title': '壊れた件'},
+    ]);
     SharedPreferences.setMockInitialValues({AppConfig.prefsIdeasKey: raw});
     final store = IdeaStore(secrets: FakeSecretStore());
     await store.load();
@@ -78,8 +81,14 @@ void main() {
     expect(outcome.addedIdeas, 1);
     expect(store.recoveryPending, isFalse);
     expect(store.ideasRecoveryNotice, isNull);
-    expect(store.ideas.map((idea) => idea.title), containsAll(['残す企画', 'あとから足した']));
-    expect(store.ideas.singleWhere((idea) => idea.id == kept.id).title, 'あとから足した');
+    expect(
+      store.ideas.map((idea) => idea.title),
+      containsAll(['残す企画', 'あとから足した']),
+    );
+    expect(
+      store.ideas.singleWhere((idea) => idea.id == kept.id).title,
+      'あとから足した',
+    );
     expect(prefs.getString(AppConfig.prefsIdeasBackupKey), raw);
     expect(
       store.ideas.singleWhere((idea) => idea.id == 'good').memos.single.what,
@@ -126,9 +135,7 @@ void main() {
         DigSession(
           id: 's',
           startedAt: DateTime(2026),
-          answers: const [
-            QaEntry(questionId: 'q', question: 'Q', answer: 'A'),
-          ],
+          answers: const [QaEntry(questionId: 'q', question: 'Q', answer: 'A')],
         ),
       ],
       memos: [empty],
@@ -253,7 +260,10 @@ void main() {
   test('build.shは設定済みのパスを上書きしない', () {
     final script = File('build.sh').readAsStringSync();
     expect(script, contains('JAVA_HOME:-\$HOME/workspace/tools/jdk21'));
-    expect(script, contains('ANDROID_HOME:-\$HOME/workspace/tools/android-sdk'));
+    expect(
+      script,
+      contains('ANDROID_HOME:-\$HOME/workspace/tools/android-sdk'),
+    );
     expect(script, contains('GRADLE_USER_HOME:-'));
     expect(script, contains('FLUTTER_ROOT:-'));
     expect(script, contains('GOOGLE_IOS_CLIENT_ID'));
@@ -304,7 +314,8 @@ void main() {
         const Offset(0, -120),
       );
 
-      expect(find.textContaining('この機能は準備中'), findsOneWidget);
+      // v0.6.6: 準備中の間は説明文を出さず、状態1行（準備中）だけにする。
+      expect(find.text('準備中'), findsOneWidget);
       expect(find.text('Googleでサインイン'), findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;

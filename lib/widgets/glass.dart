@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import 'motion.dart';
 
 /// アプリのアクセント1色（掘る行為と成長バーだけに使う温かい土色）。
 /// ART_DIRECTION v0.1 の「色の確定は実装初回で決める」に従いここで確定。
@@ -231,17 +232,15 @@ class GlassBackground extends StatelessWidget {
   }
 
   Widget _glow(Color color) => IgnorePointer(
-        child: Container(
-          width: 340,
-          height: 340,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [color, color.withValues(alpha: 0)],
-            ),
-          ),
-        ),
-      );
+    child: Container(
+      width: 340,
+      height: 340,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
+      ),
+    ),
+  );
 }
 
 /// 成長バー（アイコン＋細いバーだけ。％は出さない）。
@@ -270,8 +269,8 @@ class GrowthBar extends StatelessWidget {
     if (animate && !reduceMotion) {
       bar = TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: v),
-        duration: const Duration(milliseconds: 900),
-        curve: Curves.easeOutCubic,
+        duration: kMotionSlow,
+        curve: kEaseOut,
         builder: (context, animatedValue, _) => _bar(animatedValue, trackColor),
       );
     } else {
