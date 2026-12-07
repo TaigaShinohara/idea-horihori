@@ -355,14 +355,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('友達・お金'), findsOneWidget);
 
-      // ChoiceChip の選択 → 再タップ解除
-      final firstChip = find.byType(ChoiceChip).first;
-      await tester.tap(firstChip);
+      // 選択肢の選択 → 再タップ解除
+      final firstRow = find.byType(ChoiceRow).first;
+      await tester.tap(firstRow);
       await tester.pump();
-      expect(tester.widget<ChoiceChip>(firstChip).selected, isTrue);
-      await tester.tap(firstChip);
+      expect(tester.widget<ChoiceRow>(firstRow).selected, isTrue);
+      await tester.tap(firstRow);
       await tester.pump();
-      expect(tester.widget<ChoiceChip>(firstChip).selected, isFalse);
+      expect(tester.widget<ChoiceRow>(firstRow).selected, isFalse);
     });
 
     testWidgets('詳細画面: 芽状態で深掘りの記録と「つづきを掘る」が出る', (tester) async {

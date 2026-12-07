@@ -265,15 +265,38 @@ void main() {
     await tester.pumpWidget(_host(() => DigScreen(store: store, idea: idea)));
     await tester.tap(find.text('open'));
     await _settle(tester);
-    await _tapVisible(tester, find.byType(ChoiceChip).first);
+    await _tapVisible(tester, find.byType(ChoiceRow).first);
     await tester.pageBack();
     await _settle(tester);
     await tester.tap(find.text('open'));
     await _settle(tester);
     expect(
-      tester.widget<ChoiceChip>(find.byType(ChoiceChip).first).selected,
+      tester.widget<ChoiceRow>(find.byType(ChoiceRow).first).selected,
       isTrue,
     );
+  });
+
+  testWidgets('選択肢は長い文でも見切れず全文が表示される', (tester) async {
+    const longChoice = '映画鑑賞後のリアルタイムな感想・考察をその場で共有し合う体験';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: ChoiceRow(
+              label: longChoice,
+              selected: false,
+              recommended: false,
+              onTap: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final text = tester.widget<Text>(find.text(longChoice));
+    expect(text.maxLines, isNull);
+    expect(text.overflow, isNot(TextOverflow.ellipsis));
+    expect(tester.getSize(find.byType(ChoiceRow)).height, greaterThan(60));
   });
 
   testWidgets('深掘り: 定型の質問には「できた」を灯さない', (tester) async {

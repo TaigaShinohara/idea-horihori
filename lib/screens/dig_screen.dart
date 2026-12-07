@@ -1407,29 +1407,27 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: q.choices
-                .map(
-                  (c) => ChoiceChip(
-                    label: Text(c),
-                    selected: _selectedChoice == c,
-                    // 推奨の選択肢は枠をアクセント色にして目立たせる。
-                    side: isRecommendedChoice(c)
-                        ? BorderSide(color: accentTextColor(context))
-                        : null,
-                    onSelected: (selected) {
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        _selectedChoice = selected ? c : null;
-                        if (selected) _freeCtrl.clear();
-                      });
-                      _rememberInput();
-                    },
-                  ),
-                )
-                .toList(),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final c in q.choices) ...[
+                ChoiceRow(
+                  label: c,
+                  selected: _selectedChoice == c,
+                  // 推奨の選択肢は枠をアクセント色にして目立たせる。
+                  recommended: isRecommendedChoice(c),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      _selectedChoice = _selectedChoice == c ? null : c;
+                      if (_selectedChoice != null) _freeCtrl.clear();
+                    });
+                    _rememberInput();
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
+            ],
           ),
           const SizedBox(height: 16),
           TextField(
@@ -1466,6 +1464,74 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// 回答の選択肢（v0.6.9）。ChoiceChip は長い文を1行で見切ってしまうため、
+/// 全文が折り返して全部読める行型にした。推奨はアクセント枠、選択中は
+/// トーナル背景＋チェックで示す。
+class ChoiceRow extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final bool recommended;
+  final VoidCallback onTap;
+
+  const ChoiceRow({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.recommended,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = accentTextColor(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: selected ? accentTonalFill(context) : barTrackColor(context),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: recommended || selected ? accent : Colors.transparent,
+                width: 1.2,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 15,
+                      height: 1.5,
+                      fontWeight: selected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                      color: selected ? accent : null,
+                    ),
+                  ),
+                ),
+                if (selected) ...[
+                  const SizedBox(width: 8),
+                  Icon(Icons.check_circle, size: 20, color: accent),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
