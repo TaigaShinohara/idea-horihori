@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:horihori/models.dart';
 import 'package:horihori/plan_document.dart';
 import 'package:horihori/prompts.dart';
+import 'package:horihori/screens/dig_screen.dart';
 import 'package:horihori/widgets/memo_review_pane.dart';
 
 /// v0.7.0: 確認画面の「企画書」レイアウトとキャッチコピーの検証。
@@ -61,6 +62,62 @@ void main() {
       final doc = buildPlanDocument(idea);
       expect(doc, contains('## キャッチコピー'));
       expect(doc.indexOf('忘れる前に、企画になる。'), lessThan(doc.indexOf('## 決めたこと')));
+    });
+  });
+
+  group('v0.7.1: 推奨の見せ方と、やさしい言葉づかい', () {
+    test('質問・選択肢・下書きのプロンプトに「やさしい日本語」の指示が入る', () {
+      final next = Prompts.nextQuestion(title: '題', history: const []);
+      expect(next, contains('やさしい日本語'));
+      final fixed = Prompts.fixedQuestionChoices(
+        title: '題',
+        history: const [],
+        questionText: '目指す体験は？',
+      );
+      expect(fixed, contains('やさしい日本語'));
+      final draft = Prompts.summarize(
+        title: '題',
+        history: const [],
+        reviewDraft: true,
+      );
+      expect(draft, contains('やさしい日本語'));
+    });
+
+    testWidgets('推奨だけでは枠に色が付かず、選択中だけ色枠になる', (tester) async {
+      Color? borderColor(WidgetTester t) {
+        final container = t
+            .widgetList<Container>(find.byType(Container))
+            .firstWhere((c) => c.decoration is BoxDecoration);
+        return (container.decoration as BoxDecoration).border?.top.color;
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ChoiceRow(
+              label: '選択肢（推奨）',
+              selected: false,
+              recommended: true,
+              onTap: () {},
+            ),
+          ),
+        ),
+      );
+      expect(borderColor(tester), Colors.transparent);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ChoiceRow(
+              label: '選択肢（推奨）',
+              selected: true,
+              recommended: true,
+              onTap: () {},
+            ),
+          ),
+        ),
+      );
+      expect(borderColor(tester), isNot(Colors.transparent));
+      expect(find.byType(ChoiceRow), findsOneWidget);
     });
   });
 

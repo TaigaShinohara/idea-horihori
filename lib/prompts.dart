@@ -7,6 +7,11 @@ import 'review_draft_grounding.dart';
 
 /// Gemini へ渡すプロンプト生成と、応答JSONの解釈（純ロジック寄り）。
 class Prompts {
+  /// 言葉づかいの共通指示（本人の指示 2026-12-07: 選択肢が小難しいので、
+  /// 誰でも分かる読みやすい言葉で）。質問・選択肢・下書きに適用する。
+  static const plainWordsLine =
+      '言葉づかいは、誰でもすぐ分かるやさしい日本語にすること。難しい言葉・抽象的な言い回し・カタカナ語は避け、短く具体的に書くこと';
+
   static const int maxTextLength = 500;
   static const int maxQuestionLength = 200;
   static const int maxChoiceLength = 120;
@@ -193,6 +198,7 @@ ${_historyText(history, budget)}
 - 選択肢は、メモと回答の内容に即した具体的なものにする。ふわっとした一般論の選択肢は禁止
 - 回答の選択肢をちょうど3つ作る。3つ目は発想を広げる選択肢にする
 - 選択肢のうち最もおすすめの1つには、末尾に「（推奨）」を付ける
+- $plainWordsLine
 - 質問も選択肢も短く、日本語で$viewpointLine$contrarianLine
 出力はJSONのみ（コードフェンス禁止）:
 {"id":"q${history.length + 1}","text":"質問文","choices":["選択肢1（推奨）","選択肢2","選択肢3"]}
@@ -236,7 +242,8 @@ ${_historyText(history, budget)}
 質問「$questionText」への回答の選択肢をちょうど3つ作ってください。条件:
 - ユーザーのメモと、これまでの回答すべてを踏まえる。具体的な内容に即した選択肢にする。ふわっとした一般論は禁止
 - 3つ目は発想を広げる選択肢にする
-- 最もおすすめの1つには、末尾に「（推奨）」を付ける$excludedPart
+- 最もおすすめの1つには、末尾に「（推奨）」を付ける
+- $plainWordsLine$excludedPart
 出力はJSONのみ（コードフェンス禁止）:
 {"choices":["選択肢1（推奨）","選択肢2","選択肢3"]}
 ''';
@@ -448,6 +455,7 @@ $descriptions
       return '''
 アプリのアイデア「$titleText」の確認用下書きを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
 各項目は元メモの制約と今回の回答をふまえ、1〜2文の簡潔な日本語でまとめてください。
+$plainWordsLine
 catch には、この企画の芯を表す魅力的なキャッチコピーを1文（30字前後）で書いてください。
 すべての項目を必ず埋めてください。回答で直接決まっていない項目も、タイトル・元メモ・回答全体から最もふさわしい内容を考えて補ってください。本当に判断材料がない事柄だけ「未確認のこと」に書いてください。${structuredOutput ? '' : plainFormat}
 ''';
@@ -455,6 +463,7 @@ catch には、この企画の芯を表す魅力的なキャッチコピーを1�
     return '''
 アプリのアイデア「$titleText」の企画メモを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
 各項目は1〜2文の日本語で、元メモの制約と今回の回答を守り、根拠のない内容は加えず未確認と書いてください。
+$plainWordsLine
 あわせて体力測定として、作りやすさ ease とワクワク度 spark をそれぞれ1〜3の整数で付けてください。
 出力はJSONのみ（コードフェンス禁止）:
 {"what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","nextStep":"次の一歩","ease":2,"spark":3}
