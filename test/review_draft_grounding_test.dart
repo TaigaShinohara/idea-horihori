@@ -27,6 +27,45 @@ PlanMemo _groundedMemo(
 ).build(version: 1, selection: selection);
 
 void main() {
+  test('v0.6.8: AIの下書きは回答原文と一致しなくても決めたことに残る', () {
+    const history = [
+      QaEntry(
+        questionId: 'why',
+        question: '目指す体験は？',
+        answer: '非日常のコミュニケーション',
+        axis: 'why',
+      ),
+    ];
+    final memo = Prompts.parseMemo(
+      jsonEncode({
+        'what': 'トイレという非日常的な場所での新しいコミュニケーションを試すアプリ。',
+        'who': 'トイレ利用者で新しい体験を求める人。',
+        'why': '日常の場所では生まれない交流を生むため。',
+        'how': '個室ごとに匿名のつぶやきを交換する。',
+        'openQuestions': '',
+        'nextStep': '画面のモックを1枚作る',
+      }),
+      version: 1,
+      reviewDraft: true,
+      history: history,
+    )!;
+    expect(memo.what, contains('トイレ'));
+    expect(memo.who, contains('トイレ利用者'));
+    expect(memo.why, isNotEmpty);
+    expect(memo.how, isNotEmpty);
+    expect(memo.openQuestions, isNot(contains('トイレ')));
+    expect(memo.nextStep, '画面のモックを1枚作る');
+  });
+
+  test('v0.6.8: reviewDraftのプロンプトは全欄を埋めるよう指示する', () {
+    final prompt = Prompts.summarize(
+      title: 'めま',
+      history: const [],
+      reviewDraft: true,
+    );
+    expect(prompt, contains('すべての項目を必ず埋めてください'));
+  });
+
   test('reviewDraftの要約プロンプトは元メモとQ&Aを含み、6欄を日本語でまとめさせる', () {
     const history = [
       QaEntry(
@@ -179,11 +218,17 @@ void main() {
       ),
     ];
     expect(
-      _groundedMemo([history.first], selection: {..._emptySelection, 'nextStep': 'a1'}).nextStep,
+      _groundedMemo(
+        [history.first],
+        selection: {..._emptySelection, 'nextStep': 'a1'},
+      ).nextStep,
       '',
     );
     expect(
-      _groundedMemo(history, selection: {..._emptySelection, 'nextStep': 'a1'}).nextStep,
+      _groundedMemo(
+        history,
+        selection: {..._emptySelection, 'nextStep': 'a1'},
+      ).nextStep,
       history.last.answer,
     );
   });
@@ -296,10 +341,8 @@ void main() {
         choices: ['知らせて支える'],
       ),
     ];
-    PlanMemo parse(String id) => _groundedMemo(
-      history,
-      selection: {..._emptySelection, 'how': id},
-    );
+    PlanMemo parse(String id) =>
+        _groundedMemo(history, selection: {..._emptySelection, 'how': id});
     expect(parse('a1').how, '');
     expect(parse('a2').how, '');
   });
