@@ -42,13 +42,14 @@ class AppConfig {
   static bool validGeminiModel(String model) =>
       RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$').hasMatch(model);
 
-  /// 1セッションの質問数の目安（疲れさせない区切り）。
-  static const int questionsPerSession = 5;
+  /// 1セッションの質問数に上限は設けない（v0.6.7）。
+  /// まとめられる最低数だけ session_logic の minAnswersToSummarize で管理する。
 
   // SharedPreferences keys
   static const String prefsIdeasKey = 'ideas_v1';
   static const String prefsIdeasBackupKey = 'ideas_v1_backup';
-  static const String prefsIdeasRecoveryPendingKey = 'ideas_recovery_pending_v1';
+  static const String prefsIdeasRecoveryPendingKey =
+      'ideas_recovery_pending_v1';
   static const String prefsOnDeviceStatusKey = 'on_device_status_v1';
   static const String prefsApiKeyKey = 'gemini_api_key';
   static const String secureApiKeyKey = 'gemini_api_key_secure';

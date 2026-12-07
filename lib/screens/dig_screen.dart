@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ai_backend.dart';
-import '../app_config.dart';
 import '../dig_mode.dart';
 import '../first_dig.dart';
 import '../models.dart';
@@ -69,16 +68,15 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   bool get _busy => _loading || _summarizing || _saving;
   bool get _canAnswer =>
       _selectedChoice != null || _freeCtrl.text.trim().isNotEmpty;
-  bool get _sessionComplete =>
-      _session.answers.length >= AppConfig.questionsPerSession;
   bool get _reviewing => _session.reviewOpen && _session.reviewDraft != null;
   bool get _openingTurn =>
       _session.guidedOpening && _session.answers.length < 2;
-  bool get _atOpeningCheckpoint =>
-      _session.guidedOpening &&
-      _session.answers.isNotEmpty &&
-      _session.answers.length <= 2 &&
-      _session.pendingQuestion == null;
+
+  /// v0.6.7: まとめられるのは最低3問答えてから。それまでは自動で次へ進み、
+  /// 3問以降は毎回ここで「もう1問／まとめる」を選べる。上限はない。
+  bool get _atCheckpoint =>
+      _session.pendingQuestion == null &&
+      _session.answers.length >= minAnswersToSummarize;
   bool get _canReplaceQuestion =>
       _openingTurn &&
       !_session.replacedPositions.contains(_session.answers.length);
@@ -105,9 +103,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
         );
     if (_reviewing) {
       _reviewEdit = _session.reviewDraft!.memo;
-    } else if (_sessionComplete) {
-      _summarize();
-    } else if (!_atOpeningCheckpoint) {
+    } else if (!_atCheckpoint) {
       _loadQuestion();
     }
   }
@@ -376,7 +372,11 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
         });
         return;
       }
-      if (different && _sameQuestion(generated.text, previousQuestion.text)) {
+      // v0.6.7: 固定質問は「別の質問」でも文面が同じで正しい。
+      // 失敗扱いにするのは、文面も選択肢も丸ごと前と同じときだけ。
+      if (different &&
+          _sameQuestion(generated.text, previousQuestion.text) &&
+          generated.choices.join() == previousQuestion.choices.join()) {
         setState(() => _retryNotice = '別の質問を用意できませんでした。');
         return;
       }
@@ -466,7 +466,12 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     final free = _freeCtrl.text.trim();
     final answer = undecided
         ? 'まだ分からない'
-        : (free.isNotEmpty ? free : _selectedChoice);
+        : (free.isNotEmpty
+              ? free
+              : _selectedChoice == null
+              ? null
+              // （推奨）は表示上の目印なので、回答としては保存しない。
+              : stripRecommendedMark(_selectedChoice!));
     if (answer == null || answer.isEmpty) return;
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
@@ -514,13 +519,11 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       _retryNotice = null;
     });
     if (_backgrounded) {
-      if (_atOpeningCheckpoint) return;
+      if (_atCheckpoint) return;
       setState(() => _failure = '回答を保存しました。続きから再開できます。');
       return;
     }
-    if (_sessionComplete) {
-      await _summarize();
-    } else if (!_atOpeningCheckpoint) {
+    if (!_atCheckpoint) {
       await _loadQuestion();
     }
   }
@@ -690,6 +693,16 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     } finally {
       if (mounted && !_leaving) setState(() => _saving = false);
     }
+    // 確認画面から戻ったのに、出す質問がなくチェックポイントでもない
+    // （最低問数に届いていない旧下書き等）場合は、次の質問を用意する。
+    if (!leave &&
+        mounted &&
+        !_leaving &&
+        _question == null &&
+        !_atCheckpoint &&
+        !_reviewing) {
+      await _loadQuestion();
+    }
   }
 
   /// 保存に失敗し続けても閉じ込めないための出口。
@@ -786,7 +799,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       });
       return;
     }
-    if (_retrySummary || _sessionComplete) {
+    if (_retrySummary) {
       _summarize();
     } else {
       _loadQuestion();
@@ -948,10 +961,10 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
               onChanged: (memo) => setState(() => _reviewEdit = memo),
               onBlur: () => unawaited(_flushReviewOnBlur()),
               onSave: _confirmReview,
-              onReturnToQuestions: _sessionComplete ? null : _returnToQuestions,
-              onEditLastAnswer: _sessionComplete && canUndoLastAnswer(_session)
-                  ? _undo
-                  : null,
+              // v0.6.7: セッションに上限がなくなったので、確認画面から
+              // いつでも質問へ戻って深掘りを続けられる。
+              onReturnToQuestions: _returnToQuestions,
+              onEditLastAnswer: null,
             ),
           ),
         ),
@@ -984,7 +997,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     final VoidCallback? primaryAction;
     if (!canInteract) {
       primaryAction = null;
-    } else if (_atOpeningCheckpoint) {
+    } else if (_atCheckpoint) {
       primaryAction = _loadQuestion;
     } else {
       primaryAction = _question != null && _canAnswer ? _answer : null;
@@ -1035,7 +1048,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                       children: [
                         const SizedBox(height: 12),
                         // P1-1 #3: ロード中も下部操作枠を維持し、毎問の縦ジャンプを防ぐ。
-                        if (_atOpeningCheckpoint) ...[
+                        if (_atCheckpoint) ...[
                           PressableScale(
                             child: FilledButton(
                               style: FilledButton.styleFrom(
@@ -1151,9 +1164,14 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                                 ),
                               ),
                               const SizedBox(width: 8),
+                              // v0.6.7: 進捗は「◯問」ではなく具体化率で見せる。
                               Text(
-                                '$done / ${AppConfig.questionsPerSession}問',
-                                style: TextStyle(fontSize: 13, color: muted),
+                                '具体化率 ${concretenessLabel(done)}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: accentTextColor(context),
+                                ),
                               ),
                             ],
                           ),
@@ -1178,6 +1196,35 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                           child: CustomScrollView(
                             slivers: [
                               if (tight) SliverToBoxAdapter(child: header),
+                              // v0.6.7: 具体化率のバーと状態文。固定ヘッダに
+                              // 積むと狭い画面で質問欄が潰れるため、本文の
+                              // 先頭に置いて一緒にスクロールさせる。
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      _ConcretenessBar(
+                                        percent: concretenessPercent(done),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        done < minAnswersToSummarize
+                                            ? 'あと${minAnswersToSummarize - done}問で企画書にできます'
+                                            : concretenessPercent(done) >= 100
+                                            ? '具体化率100%。この先も深掘りできます'
+                                            : '企画書にできるラインに到達しています',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: muted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                               KeyedSubtree(
                                 key: const ValueKey('dig-content'),
                                 child: _contentSliver(
@@ -1326,7 +1373,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
         ),
       );
     }
-    if (_atOpeningCheckpoint) {
+    if (_atCheckpoint) {
       return centered(_OpeningCheckpointCard(answers: _session.answers));
     }
     return const SliverToBoxAdapter(child: SizedBox.shrink());
@@ -1368,6 +1415,10 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                   (c) => ChoiceChip(
                     label: Text(c),
                     selected: _selectedChoice == c,
+                    // 推奨の選択肢は枠をアクセント色にして目立たせる。
+                    side: isRecommendedChoice(c)
+                        ? BorderSide(color: accentTextColor(context))
+                        : null,
                     onSelected: (selected) {
                       HapticFeedback.selectionClick();
                       setState(() {
@@ -1461,6 +1512,39 @@ class _ConceptStrip extends StatelessWidget {
             style: TextStyle(fontSize: 12, height: 1.5, color: muted),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 具体化率の細いバー（v0.6.7）。増えるときだけ静かに伸びる。
+class _ConcretenessBar extends StatelessWidget {
+  final double percent;
+  const _ConcretenessBar({required this.percent});
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = motionReduced(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(3),
+      child: Container(
+        height: 6,
+        color: kAccent.withValues(alpha: 0.18),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Align(
+            alignment: Alignment.centerLeft,
+            child: AnimatedContainer(
+              duration: reduced ? Duration.zero : kMotionSlow,
+              curve: kEaseOut,
+              width: constraints.maxWidth * (percent.clamp(0, 100) / 100),
+              height: 6,
+              decoration: BoxDecoration(
+                color: kAccent,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
