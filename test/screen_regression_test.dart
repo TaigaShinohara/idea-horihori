@@ -502,6 +502,20 @@ void main() {
       expect(_fieldText(tester, 0), isEmpty);
     });
 
+    testWidgets('「深掘りする」で保存してそのまま深掘り画面へ進む', (tester) async {
+      final store = _Store();
+      await store.load();
+      await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
+      await _settle(tester);
+      await open(tester);
+      await tester.enterText(find.byType(TextField).first, 'いますぐ掘る');
+      await tester.pump();
+      await tester.tap(find.text('深掘りする'));
+      await _settle(tester);
+      expect(find.byType(DigScreen), findsOneWidget);
+      expect(store.ideas.map((i) => i.title), contains('いますぐ掘る'));
+    });
+
     testWidgets('保存中は下フリックで閉じない', (tester) async {
       final store = _Store();
       await store.load();

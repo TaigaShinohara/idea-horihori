@@ -310,21 +310,33 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
   late final _note = TextEditingController(text: _unsent[widget.store]?.$2);
   bool _stored = false;
   bool _saving = false;
+  bool _savingDig = false;
   String? _error;
 
-  Future<void> _save() async {
+  Future<void> _save({bool dig = false}) async {
     if (_saving || _title.text.trim().isEmpty) return;
     setState(() {
       _saving = true;
+      _savingDig = dig;
       _error = null;
     });
     try {
-      await widget.store.addIdea(_title.text, _note.text);
+      final idea = await widget.store.addIdea(_title.text, _note.text);
       _stored = true;
       _unsent[widget.store] = null;
       HapticFeedback.lightImpact();
-      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-        Navigator.pop(context);
+      if (!mounted) return;
+      final navigator = Navigator.of(context);
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        navigator.pop();
+      }
+      if (dig) {
+        // いちばん大事なのはホリホリ。保存してそのまま深掘りへ進む。
+        navigator.push<void>(
+          MaterialPageRoute(
+            builder: (_) => DigScreen(store: widget.store, idea: idea),
+          ),
+        );
       }
     } catch (_) {
       if (mounted) {
@@ -377,14 +389,41 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
             decoration: glassInputDecoration(context, hintText: 'メモ（任意）'),
           ),
           const SizedBox(height: 12),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: kButtonFill,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 13),
-            ),
-            onPressed: _saving || _title.text.trim().isEmpty ? null : _save,
-            child: Text(_saving ? '保存中…' : 'ストックする'),
+          Row(
+            children: [
+              // ストックは静かに。主役は右の「深掘りする」。
+              Expanded(
+                flex: 2,
+                child: FilledButton.tonal(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accentTonalFill(context),
+                    foregroundColor: accentTextColor(context),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                  onPressed: _saving || _title.text.trim().isEmpty
+                      ? null
+                      : () => _save(),
+                  child: Text(_saving && !_savingDig ? '保存中…' : 'ストックする'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 3,
+                child: PressableScale(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kButtonFill,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    onPressed: _saving || _title.text.trim().isEmpty
+                        ? null
+                        : () => _save(dig: true),
+                    child: Text(_saving && _savingDig ? '保存中…' : '深掘りする'),
+                  ),
+                ),
+              ),
+            ],
           ),
           if (_error case final error?) ...[
             const SizedBox(height: 8),
