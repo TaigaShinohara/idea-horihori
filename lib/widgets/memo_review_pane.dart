@@ -83,8 +83,10 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       controller: field.controller,
       focusNode: field.focus,
       enabled: !widget.busy,
+      // v0.6.7: 行数上限でテキストが隠れないよう、全文が見える高さまで
+      // 伸びるようにする（画面側はスクロールで追える）。
       minLines: 1,
-      maxLines: 4,
+      maxLines: null,
       onChanged: (_) => _emitChanges(),
       onTapOutside: (_) => field.focus.unfocus(),
       decoration: glassInputDecoration(
@@ -118,7 +120,9 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: Text(intro, style: theme.textTheme.bodyMedium)),
+                    Expanded(
+                      child: Text(intro, style: theme.textTheme.bodyMedium),
+                    ),
                     if (widget.memo.source case final source?) ...[
                       const SizedBox(width: 8),
                       Text(
@@ -135,32 +139,19 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                     children: [
                       Semantics(
                         header: true,
-                        child: Text('決めたこと', style: theme.textTheme.titleMedium),
+                        child: Text(
+                          '決めたこと',
+                          style: theme.textTheme.titleMedium,
+                        ),
                       ),
                       const SizedBox(height: 10),
-                      _input(
-                        '何を作る',
-                        _what,
-                        hintText: '例：1行メモから企画を育てるアプリ',
-                      ),
+                      _input('何を作る', _what, hintText: '例：1行メモから企画を育てるアプリ'),
                       const SizedBox(height: 8),
-                      _input(
-                        '誰に',
-                        _who,
-                        hintText: '例：思いつきをよく忘れる自分',
-                      ),
+                      _input('誰に', _who, hintText: '例：思いつきをよく忘れる自分'),
                       const SizedBox(height: 8),
-                      _input(
-                        'なぜ',
-                        _why,
-                        hintText: '例：メモしても形にならず消えてしまう',
-                      ),
+                      _input('なぜ', _why, hintText: '例：メモしても形にならず消えてしまう'),
                       const SizedBox(height: 8),
-                      _input(
-                        'どうやって',
-                        _how,
-                        hintText: '例：1問ずつ答えるだけで型に整理する',
-                      ),
+                      _input('どうやって', _how, hintText: '例：1問ずつ答えるだけで型に整理する'),
                       const SizedBox(height: 16),
                       _input(
                         '未確認のこと',
@@ -168,11 +159,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                         hintText: '迷っていることや調べたいこと（空欄でも可）',
                       ),
                       const SizedBox(height: 16),
-                      _input(
-                        '次に試すこと',
-                        _nextStep,
-                        hintText: '例：まず紙やメモで1回試してみる',
-                      ),
+                      _input('次に試すこと', _nextStep, hintText: '例：まず紙やメモで1回試してみる'),
                       if (widget.memo.input case final input?) ...[
                         const SizedBox(height: 8),
                         MemoInputView(input: input, idea: widget.idea),
@@ -204,7 +191,9 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                 const SizedBox(height: 8),
               ],
               FilledButton(
-                onPressed: widget.busy || !widget.canSave ? null : widget.onSave,
+                onPressed: widget.busy || !widget.canSave
+                    ? null
+                    : widget.onSave,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
                   backgroundColor: kButtonFill,
