@@ -38,6 +38,13 @@ String buildPlanDocument(Idea idea, {PlanMemo? memo}) {
     return buf.toString();
   }
 
+  // v0.7.0: キャッチコピーがあれば、決めたことより前に置く（企画の顔）。
+  if (memo.catchCopy.isNotEmpty) {
+    buf.writeln('## キャッチコピー');
+    buf.writeln(memo.catchCopy);
+    buf.writeln();
+  }
+
   if (reviewed) {
     buf.writeln('## 決めたこと');
     for (final (label, value) in [
@@ -81,8 +88,8 @@ String buildPlanDocument(Idea idea, {PlanMemo? memo}) {
     buf.writeln(input.note);
   }
 
-  final answers = input?.answersFor(idea) ??
-      [for (final s in idea.sessions) ...s.answers];
+  final answers =
+      input?.answersFor(idea) ?? [for (final s in idea.sessions) ...s.answers];
   if (answers.isNotEmpty) {
     buf.writeln();
     buf.writeln(input == null ? '## 深掘りQ&A' : '## この版の質問と回答');

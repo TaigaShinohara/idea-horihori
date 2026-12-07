@@ -231,6 +231,10 @@ class PlanMemo {
   /// 確認画面を通るメモでは空文字も可。null は従来の形式。
   final String? openQuestions;
 
+  /// 企画の芯を表すキャッチコピー（v0.7.0）。確認用下書きでAIが一緒に
+  /// 作る。旧メモには無いので既定は空文字（表示側でコンセプト等に倒す）。
+  final String catchCopy;
+
   /// 企画の体力測定（v0.2 項目4）: 作りやすさ／ワクワク度（各1〜3）。
   /// 旧メモには無いので nullable。null のときは表示自体を出さない。
   final int? ease;
@@ -249,6 +253,7 @@ class PlanMemo {
     this.source,
     this.input,
     this.openQuestions,
+    this.catchCopy = '',
   });
 
   PlanMemo copyWith({
@@ -260,6 +265,7 @@ class PlanMemo {
     String? how,
     String? nextStep,
     String? openQuestions,
+    String? catchCopy,
     DateTime? createdAt,
     int? version,
     int? ease,
@@ -278,6 +284,7 @@ class PlanMemo {
     source: source ?? this.source,
     input: input ?? this.input,
     openQuestions: openQuestions ?? this.openQuestions,
+    catchCopy: catchCopy ?? this.catchCopy,
   );
 
   /// 体力測定が1つでも入っているか。
@@ -312,6 +319,7 @@ class PlanMemo {
     if (source != null) 'source': source!.name,
     if (input != null) 'input': input!.toJson(),
     if (openQuestions != null) 'openQuestions': openQuestions,
+    if (catchCopy.isNotEmpty) 'catchCopy': catchCopy,
   };
   factory PlanMemo.fromJson(Map<String, dynamic> j) => PlanMemo(
     what: j['what'] as String? ?? '',
@@ -331,6 +339,7 @@ class PlanMemo {
     openQuestions: j['openQuestions'] is String
         ? j['openQuestions'] as String
         : null,
+    catchCopy: j['catchCopy'] as String? ?? '',
   );
 
   /// 壊れた企画メモ1件だけを飛ばす。
