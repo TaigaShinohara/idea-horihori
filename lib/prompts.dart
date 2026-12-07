@@ -15,6 +15,7 @@ class Prompts {
   static const int compactNanoBudget = 750;
   static const _memoFields = ['what', 'who', 'why', 'how', 'nextStep'];
   static const _draftFields = [
+    'catch',
     'what',
     'who',
     'why',
@@ -25,6 +26,7 @@ class Prompts {
   static const reviewMemoSchema = {
     'type': 'object',
     'properties': {
+      'catch': {'type': 'string', 'description': '企画の芯を表すキャッチコピー（1文・30字前後）'},
       'what': {'type': 'string', 'description': '何を作るか（未定なら空文字）'},
       'who': {'type': 'string', 'description': '誰のためか（未定なら空文字）'},
       'why': {'type': 'string', 'description': 'どんな困りごとを解くか（未定なら空文字）'},
@@ -442,10 +444,11 @@ $descriptions
     if (reviewDraft) {
       const plainFormat =
           '\n出力はJSONのみ（コードフェンス禁止）:\n'
-          '{"what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","openQuestions":"未確認のこと","nextStep":"次に試すこと"}';
+          '{"catch":"キャッチコピー","what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","openQuestions":"未確認のこと","nextStep":"次に試すこと"}';
       return '''
 アプリのアイデア「$titleText」の確認用下書きを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
 各項目は元メモの制約と今回の回答をふまえ、1〜2文の簡潔な日本語でまとめてください。
+catch には、この企画の芯を表す魅力的なキャッチコピーを1文（30字前後）で書いてください。
 すべての項目を必ず埋めてください。回答で直接決まっていない項目も、タイトル・元メモ・回答全体から最もふさわしい内容を考えて補ってください。本当に判断材料がない事柄だけ「未確認のこと」に書いてください。${structuredOutput ? '' : plainFormat}
 ''';
     }
@@ -660,6 +663,7 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
         how: values['how'] ?? '',
         nextStep: values['nextStep'] ?? '',
         openQuestions: values['openQuestions'] ?? '',
+        catchCopy: values['catch'] ?? '',
         createdAt: now ?? DateTime.now(),
         version: version,
       );

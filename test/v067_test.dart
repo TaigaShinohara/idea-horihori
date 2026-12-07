@@ -91,7 +91,7 @@ void main() {
     });
   });
 
-  testWidgets('確認画面の入力欄は行数上限なしで全文が見える', (tester) async {
+  testWidgets('確認画面は企画書表示で全文が読め、タップで編集欄が開く', (tester) async {
     final longText = List.filled(8, 'とても長い決めたことのテキスト').join('\n');
     final idea = Idea(
       id: 'i1',
@@ -123,6 +123,12 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    // v0.7.0: 初期表示は文書（入力欄は無い）。リード文は全文が読める。
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text(longText), findsOneWidget);
+    // タップすると、その場が全文表示の入力欄（行数上限なし）に切り替わる。
+    await tester.tap(find.text(longText));
     await tester.pumpAndSettle();
     final field = tester.widget<TextField>(
       find.byWidgetPredicate(

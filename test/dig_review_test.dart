@@ -122,6 +122,12 @@ void main() {
     expect(idea.memos, isEmpty);
     await tapText(tester, '元メモと回答');
     expect(find.text('端末外に画像を送らない。'), findsOneWidget);
+    // v0.7.0: 次の一歩は文書表示（カード／空欄なら「書く」タイル）。
+    // タップで入力欄に切り替わる。
+    final stepArea = find.textContaining('次の一歩');
+    await tester.ensureVisible(stepArea);
+    await tester.tap(stepArea);
+    await tester.pumpAndSettle();
     final nextStep = find.byWidgetPredicate(
       (widget) =>
           widget is TextField && widget.decoration?.labelText == '次に試すこと',
