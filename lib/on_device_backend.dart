@@ -6,6 +6,7 @@ import 'package:flutter_device_ai/flutter_device_ai_platform_interface.dart';
 
 import 'ai_backend.dart';
 import 'dig_mode.dart';
+import 'fallback.dart';
 import 'first_dig.dart';
 import 'models.dart';
 import 'prompts.dart';
@@ -594,28 +595,38 @@ class OnDeviceBackend implements GuidedDigBackend {
     FirstDigContext? firstDig,
   }) {
     if (firstDig != null) {
-      final title = idea.title;
-      final note = idea.note;
-      final context = firstDig;
-      ({String prompt, String anchorSource, Map<String, Object> schema})
-      input(int budget) => Prompts.firstDigQuestion(
-        title: title,
-        note: note,
-        context: context,
-        style: style,
-        viewpoint: viewpoint,
-        budget: budget,
-        structuredOutput: _usesNativeSchemas,
+      // v0.6.7（v0.6.8で端末AIにも適用）: 初回の2問は固定質問
+      // （目指す体験／ターゲット）。質問文は固定し、端末AIはメモと
+      // 回答に即した選択肢だけを作る。解釈できなければ例外にして、
+      // 次のバックエンド（定型の固定質問）へ倒す。
+      final fixed = FallbackQuestions.styled(
+        FallbackQuestions.fixedOpening(firstDig),
+        style,
       );
+      final excluded = firstDig.excludedQuestion;
       return _generateParsed(
-        (budget) => input(budget).prompt,
-        (text, budget) => Prompts.parseFirstDigQuestion(
-          text,
-          context: context,
-          anchorSource: input(budget).anchorSource,
-          style: style,
+        (budget) => Prompts.fixedQuestionChoices(
+          title: idea.title,
+          note: idea.note,
+          history: history,
+          questionText: fixed.text,
+          excludedChoices: excluded != null && excluded.id == fixed.id
+              ? excluded.choices
+              : const [],
+          budget: budget,
+          conceptSet: idea.conceptSet,
         ),
-        schema: (budget) => input(budget).schema,
+        (text, _) {
+          final choices = Prompts.parseChoices(text);
+          if (choices == null) return null;
+          return DigQuestion(
+            id: fixed.id,
+            text: fixed.text,
+            choices: choices,
+            axis: fixed.axis,
+          );
+        },
+        schema: (_) => Prompts.choicesSchema,
       );
     }
     return _nextQuestion(
