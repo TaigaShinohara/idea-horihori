@@ -457,6 +457,15 @@ void main() {
         await tester.pump();
         await tester.tap(find.text('答える'));
         await tester.pumpAndSettle();
+        // v0.6.7: チェックポイントは最低3問答えてから。
+        for (final text in ['帰ってからも使いたい', '忘れないようにしたい']) {
+          await tester.enterText(find.byType(TextField), text);
+          await tester.pump();
+          await tester.ensureVisible(find.text('答える'));
+          await tester.pump();
+          await tester.tap(find.text('答える'));
+          await tester.pumpAndSettle();
+        }
 
         expect(find.text('ここまでの回答を保存しました'), findsOneWidget);
         expect(find.text('A: 朝の散歩で使いたい'), findsOneWidget);

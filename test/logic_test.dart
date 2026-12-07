@@ -5,31 +5,31 @@ import 'package:horihori/models.dart';
 import 'package:horihori/prompts.dart';
 
 Idea _idea({List<DigSession>? sessions, List<PlanMemo>? memos}) => Idea(
-      id: '1',
-      title: '天気で服を決めるアプリ',
-      createdAt: DateTime(2026, 11, 20),
-      sessions: sessions,
-      memos: memos,
-    );
+  id: '1',
+  title: '天気で服を決めるアプリ',
+  createdAt: DateTime(2026, 11, 20),
+  sessions: sessions,
+  memos: memos,
+);
 
 DigSession _sessionWith(int n) => DigSession(
-      id: 's$n',
-      startedAt: DateTime(2026, 11, 20),
-      answers: List.generate(
-        n,
-        (i) => QaEntry(questionId: 'q$i', question: 'Q$i', answer: 'A$i'),
-      ),
-    );
+  id: 's$n',
+  startedAt: DateTime(2026, 11, 20),
+  answers: List.generate(
+    n,
+    (i) => QaEntry(questionId: 'q$i', question: 'Q$i', answer: 'A$i'),
+  ),
+);
 
 PlanMemo _memo(int v) => PlanMemo(
-      what: 'w',
-      who: 'u',
-      why: 'y',
-      how: 'h',
-      nextStep: 'n',
-      createdAt: DateTime(2026, 11, 20),
-      version: v,
-    );
+  what: 'w',
+  who: 'u',
+  why: 'y',
+  how: 'h',
+  nextStep: 'n',
+  createdAt: DateTime(2026, 11, 20),
+  version: v,
+);
 
 void main() {
   group('成長段階判定', () {
@@ -59,7 +59,9 @@ void main() {
   group('フォールバック質問', () {
     test('5問の定型セットがあり順に出る', () {
       expect(FallbackQuestions.questions.length, 5);
-      expect(FallbackQuestions.nextAfter(0)?.id, 'who');
+      // v0.6.7: 先頭2問は固定質問（目指す体験→ターゲット）。
+      expect(FallbackQuestions.nextAfter(0)?.id, 'why');
+      expect(FallbackQuestions.nextAfter(1)?.id, 'who');
       expect(FallbackQuestions.nextAfter(4)?.id, 'next');
       expect(FallbackQuestions.nextAfter(5), isNull);
     });
@@ -90,16 +92,22 @@ void main() {
   group('ローカルメモ整形', () {
     test('回答が型の各欄に埋まる', () {
       final answers = FallbackQuestions.questions
-          .map((q) => QaEntry(
+          .map(
+            (q) => QaEntry(
               questionId: q.id,
               question: q.text,
               answer: q.choices.first,
-              source: AnswerSource.local))
+              source: AnswerSource.local,
+            ),
+          )
           .toList();
       final memo = LocalMemoBuilder.build(
-          title: '天気アプリ', answers: answers, version: 1);
-      expect(memo.who, '自分みたいな個人');
-      expect(memo.why, '面倒で手間がかかる');
+        title: '天気アプリ',
+        answers: answers,
+        version: 1,
+      );
+      expect(memo.who, '自分と同じことで困っている人');
+      expect(memo.why, '困ったときにすぐ助かる');
       expect(memo.what, contains('天気アプリ'));
       expect(memo.what, contains('サッと記録する'));
       expect(memo.how, '自動でやってくれる');
@@ -107,8 +115,11 @@ void main() {
       expect(memo.version, 1);
     });
     test('回答が無い欄は未掘りとして埋まる', () {
-      final memo =
-          LocalMemoBuilder.build(title: 'x', answers: const [], version: 2);
+      final memo = LocalMemoBuilder.build(
+        title: 'x',
+        answers: const [],
+        version: 2,
+      );
       expect(memo.who, contains('まだ掘れていない'));
       expect(memo.nextStep, '続きを深掘りする');
       expect(memo.version, 2);
@@ -119,7 +130,9 @@ void main() {
     test('質問プロンプトにタイトルと履歴が入る', () {
       final p = Prompts.nextQuestion(
         title: '天気アプリ',
-        history: const [QaEntry(questionId: 'who', question: '誰の？', answer: '個人')],
+        history: const [
+          QaEntry(questionId: 'who', question: '誰の？', answer: '個人'),
+        ],
       );
       expect(p, contains('天気アプリ'));
       expect(p, contains('誰の？'));
@@ -149,7 +162,9 @@ void main() {
       final prompt = Prompts.summarize(
         title: '返品期限メモ',
         note: note,
-        history: [QaEntry(questionId: 'q1', question: 'どんな場面？', answer: answer)],
+        history: [
+          QaEntry(questionId: 'q1', question: 'どんな場面？', answer: answer),
+        ],
         latestMemo: _memo(1),
         budget: Prompts.compactNanoBudget,
       );
@@ -162,7 +177,11 @@ void main() {
         title: '返品期限メモ',
         note: '冒頭の意図は返品期限を忘れないこと。${'説明' * 1200}末尾の条件はレシート画像を端末外へ送らないこと。',
         history: const [
-          QaEntry(questionId: 'q1', question: 'どんな場面？', answer: '期限を知っていたが忘れた。'),
+          QaEntry(
+            questionId: 'q1',
+            question: 'どんな場面？',
+            answer: '期限を知っていたが忘れた。',
+          ),
         ],
         latestMemo: _memo(1),
         budget: Prompts.compactNanoBudget,
@@ -175,7 +194,8 @@ void main() {
     });
     test('質問JSONを解釈できる（フェンス付きでも）', () {
       final q = Prompts.parseQuestion(
-          '```json\n{"id":"q1","text":"誰のため？","choices":["a","b","c"]}\n```');
+        '```json\n{"id":"q1","text":"誰のため？","choices":["a","b","c"]}\n```',
+      );
       expect(q, isNotNull);
       expect(q!.text, '誰のため？');
       expect(q.choices, ['a', 'b', 'c']);
@@ -200,10 +220,10 @@ void main() {
       final memo = LocalMemoBuilder.build(
         title: 'x',
         answers: const [
-          QaEntry(questionId: 'who', question: '誰のためのアプリ？', answer: '古い相手'),
+          QaEntry(questionId: 'who', question: 'ターゲットは？', answer: '古い相手'),
           QaEntry(
             questionId: 'who',
-            question: '対象をはっきりさせよう。誰のためのアプリ？',
+            question: '対象をはっきりさせよう。ターゲットは？',
             answer: '新しい相手',
           ),
         ],
@@ -249,14 +269,22 @@ void main() {
 
     test('定型5問の後の自由回答もWhatへ混ぜない', () {
       final answers = <QaEntry>[
-        ...FallbackQuestions.questions.map((q) =>
-            QaEntry(questionId: q.id, question: q.text, answer: q.choices.first)),
+        ...FallbackQuestions.questions.map(
+          (q) => QaEntry(
+            questionId: q.id,
+            question: q.text,
+            answer: q.choices.first,
+          ),
+        ),
         const QaEntry(questionId: 'q9', question: '自由に教えて', answer: '追加メモ'),
       ];
-      final memo =
-          LocalMemoBuilder.build(title: 'x', answers: answers, version: 1);
+      final memo = LocalMemoBuilder.build(
+        title: 'x',
+        answers: answers,
+        version: 1,
+      );
       expect(memo.what, isNot(contains('追加メモ')));
-      expect(memo.who, '自分みたいな個人');
+      expect(memo.who, '自分と同じことで困っている人');
     });
   });
 
@@ -267,20 +295,23 @@ void main() {
       final fullHistory = FallbackQuestions.questions
           .map((q) => QaEntry(questionId: q.id, question: q.text, answer: 'x'))
           .toList();
-      final withFull =
-          await backend.nextQuestion(idea: _idea(), history: fullHistory);
+      final withFull = await backend.nextQuestion(
+        idea: _idea(),
+        history: fullHistory,
+      );
       expect(withFull.id, startsWith('extra'));
 
-      // DigScreen がローカル時に渡す「現セッションのみ」の履歴では who から
+      // DigScreen がローカル時に渡す「現セッションのみ」の履歴では
+      // 固定質問（目指す体験）から始まる
       final q = await backend.nextQuestion(idea: _idea(), history: const []);
-      expect(q.id, 'who');
+      expect(q.id, 'why');
       final q2 = await backend.nextQuestion(
         idea: _idea(),
         history: const [
-          QaEntry(questionId: 'who', question: '誰の？', answer: '個人'),
+          QaEntry(questionId: 'why', question: '目指す体験は？', answer: '楽になる'),
         ],
       );
-      expect(q2.id, 'why');
+      expect(q2.id, 'who');
     });
   });
 

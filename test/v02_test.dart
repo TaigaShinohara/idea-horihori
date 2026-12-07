@@ -12,30 +12,27 @@ import 'package:horihori/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Idea _idea({List<DigSession>? sessions, List<PlanMemo>? memos}) => Idea(
-      id: '1',
-      title: '天気で服を決めるアプリ',
-      createdAt: DateTime(2026, 11, 21),
-      sessions: sessions,
-      memos: memos,
-    );
+  id: '1',
+  title: '天気で服を決めるアプリ',
+  createdAt: DateTime(2026, 11, 21),
+  sessions: sessions,
+  memos: memos,
+);
 
 PlanMemo _memo({int? ease, int? spark}) => PlanMemo(
-      what: '天気で服を提案する',
-      who: '朝忙しい人',
-      why: '服選びに迷う',
-      how: '通知で知らせる',
-      nextStep: '自分で試す',
-      createdAt: DateTime(2026, 11, 21),
-      version: 1,
-      ease: ease,
-      spark: spark,
-    );
+  what: '天気で服を提案する',
+  who: '朝忙しい人',
+  why: '服選びに迷う',
+  how: '通知で知らせる',
+  nextStep: '自分で試す',
+  createdAt: DateTime(2026, 11, 21),
+  version: 1,
+  ease: ease,
+  spark: spark,
+);
 
-DigSession _session(List<QaEntry> answers) => DigSession(
-      id: 's1',
-      startedAt: DateTime(2026, 11, 21),
-      answers: answers,
-    );
+DigSession _session(List<QaEntry> answers) =>
+    DigSession(id: 's1', startedAt: DateTime(2026, 11, 21), answers: answers);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -84,18 +81,22 @@ void main() {
     });
 
     test('新形式は往復で保持される', () {
-      final session = _session([
-        const QaEntry(
-          questionId: 'contrarian',
-          question: '失敗するとしたら？',
-          answer: '需要がない',
-          choices: ['需要がない', '作りきれない', '続けられない'],
-          contrarian: true,
-        ),
-      ])
-        ..viewpoint = DigViewpoint.money
-        ..contrarianAsked = true;
-      final idea = _idea(sessions: [session], memos: [_memo(ease: 2, spark: 3)]);
+      final session =
+          _session([
+              const QaEntry(
+                questionId: 'contrarian',
+                question: '失敗するとしたら？',
+                answer: '需要がない',
+                choices: ['需要がない', '作りきれない', '続けられない'],
+                contrarian: true,
+              ),
+            ])
+            ..viewpoint = DigViewpoint.money
+            ..contrarianAsked = true;
+      final idea = _idea(
+        sessions: [session],
+        memos: [_memo(ease: 2, spark: 3)],
+      );
       final restored = Idea.fromJson(idea.toJson());
       final s = restored.sessions.single;
       expect(s.viewpoint, DigViewpoint.money);
@@ -289,11 +290,7 @@ void main() {
             answer: '需要がない',
             contrarian: true,
           ),
-          QaEntry(
-            questionId: 'money_1',
-            question: 'お金を払うのは誰？',
-            answer: '使う本人',
-          ),
+          QaEntry(questionId: 'money_1', question: 'お金を払うのは誰？', answer: '使う本人'),
         ],
         version: 1,
       );
@@ -333,7 +330,9 @@ void main() {
         startedAt: DateTime(2026, 11, 21),
         finished: true,
         answers: FallbackQuestions.questions
-            .map((q) => QaEntry(questionId: q.id, question: q.text, answer: 'a'))
+            .map(
+              (q) => QaEntry(questionId: q.id, question: q.text, answer: 'a'),
+            )
             .toList(),
       );
       final secondRound = _idea(sessions: [finishedFirst], memos: [_memo()]);
@@ -344,11 +343,23 @@ void main() {
       expect(nextQ.id, startsWith('deep_'));
     });
 
-    test('canSummarizeSession は今セッションの回答が1件以上のときだけ true（S-02）', () {
+    test('canSummarizeSession は最低3問答えたときだけ true（S-02・v0.6.7）', () {
       expect(canSummarizeSession(_session([])), isFalse);
       expect(
         canSummarizeSession(
-          _session([const QaEntry(questionId: 'who', question: 'Q', answer: 'A')]),
+          _session([
+            const QaEntry(questionId: 'who', question: 'Q', answer: 'A'),
+          ]),
+        ),
+        isFalse,
+      );
+      expect(
+        canSummarizeSession(
+          _session([
+            const QaEntry(questionId: 'why', question: 'Q', answer: 'A'),
+            const QaEntry(questionId: 'who', question: 'Q', answer: 'A'),
+            const QaEntry(questionId: 'what', question: 'Q', answer: 'A'),
+          ]),
         ),
         isTrue,
       );
@@ -373,15 +384,26 @@ void main() {
 
     test('ローカル整形でも値が入る（全欄埋まれば ease3/spark3）', () {
       final answers = FallbackQuestions.questions
-          .map((q) => QaEntry(
-              questionId: q.id, question: q.text, answer: q.choices.first))
+          .map(
+            (q) => QaEntry(
+              questionId: q.id,
+              question: q.text,
+              answer: q.choices.first,
+            ),
+          )
           .toList();
-      final memo =
-          LocalMemoBuilder.build(title: 'x', answers: answers, version: 1);
+      final memo = LocalMemoBuilder.build(
+        title: 'x',
+        answers: answers,
+        version: 1,
+      );
       expect(memo.ease, 3);
       expect(memo.spark, 3);
-      final empty =
-          LocalMemoBuilder.build(title: 'x', answers: const [], version: 1);
+      final empty = LocalMemoBuilder.build(
+        title: 'x',
+        answers: const [],
+        version: 1,
+      );
       expect(empty.ease, 1);
       expect(empty.spark, 1);
     });
@@ -398,7 +420,10 @@ void main() {
       final session = _session([
         const QaEntry(questionId: 'who', question: '誰の？', answer: '朝忙しい人'),
       ]);
-      final idea = _idea(sessions: [session], memos: [_memo(ease: 2, spark: 3)]);
+      final idea = _idea(
+        sessions: [session],
+        memos: [_memo(ease: 2, spark: 3)],
+      );
       final brief = buildDevBrief(idea);
       expect(brief, contains('アプリ開発の指示書: 天気で服を決めるアプリ'));
       expect(brief, contains('天気で服を提案する'));
@@ -435,10 +460,11 @@ void main() {
     });
 
     test('AI応答の候補JSONを解釈できる', () {
-      expect(
-        Prompts.parseNameCandidates('{"candidates":["a","b","c","d"]}'),
-        ['a', 'b', 'c'],
-      );
+      expect(Prompts.parseNameCandidates('{"candidates":["a","b","c","d"]}'), [
+        'a',
+        'b',
+        'c',
+      ]);
       expect(Prompts.parseNameCandidates('だめ'), isEmpty);
       final p = Prompts.nameCandidates(title: 't', memo: _memo());
       expect(p, contains('ちょうど3つ'));

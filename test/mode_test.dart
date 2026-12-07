@@ -25,11 +25,8 @@ class FakeSecretStore implements SecretStore {
   }
 }
 
-Idea _idea() => Idea(
-      id: '1',
-      title: '天気で服を決めるアプリ',
-      createdAt: DateTime(2026, 11, 20),
-    );
+Idea _idea() =>
+    Idea(id: '1', title: '天気で服を決めるアプリ', createdAt: DateTime(2026, 11, 20));
 
 /// テスト用の偽リモート。fail=true なら常に例外を投げる。
 class _FakeRemote implements AiBackend {
@@ -48,7 +45,11 @@ class _FakeRemote implements AiBackend {
     bool contrarianDue = false,
   }) async {
     if (fail) throw Exception('network down');
-    return const DigQuestion(id: 'ai1', text: 'AIの質問', choices: ['a', 'b', 'c']);
+    return const DigQuestion(
+      id: 'ai1',
+      text: 'AIの質問',
+      choices: ['a', 'b', 'c'],
+    );
   }
 
   @override
@@ -110,10 +111,7 @@ void main() {
       );
     });
     test('キーあり・失敗なしは AI', () {
-      expect(
-        digModeKind(hasKey: true, remoteFailed: false),
-        DigModeKind.ai,
-      );
+      expect(digModeKind(hasKey: true, remoteFailed: false), DigModeKind.ai);
       expect(DigModeKind.ai.label, 'AIで深掘り中');
       expect(DigModeKind.ai.isAi, isTrue);
     });
@@ -138,8 +136,8 @@ void main() {
     test('リモート失敗時はローカルへ倒れ、失敗が記録される', () async {
       final backend = ResilientBackend(const _FakeRemote(fail: true));
       final q = await backend.nextQuestion(idea: _idea(), history: const []);
-      // ローカルの定型質問が返る
-      expect(q.id, 'who');
+      // ローカルの定型質問が返る（v0.6.7: 先頭は固定質問「目指す体験」）
+      expect(q.id, 'why');
       expect(backend.lastSource, AnswerSource.local);
       expect(backend.lastRemoteFailed, isTrue);
       // 画面のモード判定とつなげると templateFailed になる
@@ -152,7 +150,7 @@ void main() {
     test('キー未設定（remote なし）は失敗扱いにならない', () async {
       final backend = ResilientBackend(null);
       final q = await backend.nextQuestion(idea: _idea(), history: const []);
-      expect(q.id, 'who');
+      expect(q.id, 'why');
       expect(backend.lastSource, AnswerSource.local);
       expect(backend.lastRemoteFailed, isFalse);
       expect(
@@ -163,8 +161,11 @@ void main() {
 
     test('まとめ失敗時もローカルへ倒れ、失敗が記録される', () async {
       final backend = ResilientBackend(const _FakeRemote(fail: true));
-      final memo =
-          await backend.summarize(idea: _idea(), history: const [], version: 1);
+      final memo = await backend.summarize(
+        idea: _idea(),
+        history: const [],
+        version: 1,
+      );
       expect(memo.version, 1);
       expect(backend.lastSource, AnswerSource.local);
       expect(backend.lastRemoteFailed, isTrue);
@@ -172,8 +173,11 @@ void main() {
 
     test('まとめ成功時は remote が記録される', () async {
       final backend = ResilientBackend(const _FakeRemote());
-      final memo =
-          await backend.summarize(idea: _idea(), history: const [], version: 2);
+      final memo = await backend.summarize(
+        idea: _idea(),
+        history: const [],
+        version: 2,
+      );
       expect(memo.what, 'w');
       expect(backend.lastSource, AnswerSource.remote);
       expect(backend.lastRemoteFailed, isFalse);
@@ -201,8 +205,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('初期は false、markKeyGuideShown で true になり再読込でも保たれる',
-        () async {
+    test('初期は false、markKeyGuideShown で true になり再読込でも保たれる', () async {
       final store = IdeaStore(secrets: FakeSecretStore());
       await store.load();
       expect(store.keyGuideShown, isFalse);
@@ -221,14 +224,10 @@ void main() {
 
   group('K6 成長ラベル', () {
     test('Semantics ラベルに段階名と成長度が入る', () {
-      expect(growthSemanticsLabel(GrowthStage.seed, 0.12),
-          contains('種'));
-      expect(growthSemanticsLabel(GrowthStage.seed, 0.12),
-          contains('12パーセント'));
-      expect(growthSemanticsLabel(GrowthStage.fruit, 1.0),
-          contains('実'));
-      expect(growthSemanticsLabel(GrowthStage.sprout, 0.5),
-          contains('芽'));
+      expect(growthSemanticsLabel(GrowthStage.seed, 0.12), contains('種'));
+      expect(growthSemanticsLabel(GrowthStage.seed, 0.12), contains('12パーセント'));
+      expect(growthSemanticsLabel(GrowthStage.fruit, 1.0), contains('実'));
+      expect(growthSemanticsLabel(GrowthStage.sprout, 0.5), contains('芽'));
     });
     test('段階ラベルが種／芽／実で定義されている', () {
       expect(GrowthStage.seed.label, '種');
@@ -239,8 +238,10 @@ void main() {
 
   group('K7 コントラスト', () {
     test('主ボタンのベタ色は白文字で 4.5:1 以上', () {
-      expect(_contrastRatio(Colors.white, kButtonFill),
-          greaterThanOrEqualTo(4.5));
+      expect(
+        _contrastRatio(Colors.white, kButtonFill),
+        greaterThanOrEqualTo(4.5),
+      );
     });
     test('旧アクセント色は 4.5:1 未満（変更理由の確認）', () {
       expect(_contrastRatio(Colors.white, kAccent), lessThan(4.5));
