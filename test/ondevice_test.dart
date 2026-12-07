@@ -107,14 +107,13 @@ class _CapturingPlatform extends FakeOnDeviceAiPlatform {
 }
 
 Idea _idea() => Idea(
-      id: 'i1',
-      title: '散歩メモアプリ',
-      note: '',
-      createdAt: DateTime(2026, 11, 22),
-    );
+  id: 'i1',
+  title: '散歩メモアプリ',
+  note: '',
+  createdAt: DateTime(2026, 11, 22),
+);
 
-const _qJson =
-    '{"id":"q1","text":"誰に使ってほしい？","choices":["自分","家族","みんな"]}';
+const _qJson = '{"id":"q1","text":"誰に使ってほしい？","choices":["自分","家族","みんな"]}';
 const _memoJson =
     '{"what":"散歩を記録するアプリ","who":"散歩好き","why":"記録が続かない",'
     '"how":"1タップで残す","nextStep":"画面を1枚作る","ease":2,"spark":3}';
@@ -123,7 +122,8 @@ void main() {
   group('OnDeviceBackend', () {
     test('質問JSONを解釈できる', () async {
       final b = OnDeviceBackend(
-          client: FakeOnDeviceClient(responses: [_qJson]));
+        client: FakeOnDeviceClient(responses: [_qJson]),
+      );
       final q = await b.nextQuestion(idea: _idea(), history: const []);
       expect(q.text, '誰に使ってほしい？');
       expect(q.choices.length, 3);
@@ -153,17 +153,55 @@ void main() {
 
     test('パース失敗が続いたら例外（フォールバック可能にする）', () async {
       final b = OnDeviceBackend(
-          client: FakeOnDeviceClient(responses: ['x', 'y']));
+        client: FakeOnDeviceClient(responses: ['x', 'y']),
+      );
       await expectLater(
         b.nextQuestion(idea: _idea(), history: const []),
         throwsA(isA<OnDeviceException>()),
       );
     });
 
+    test('端末AIでも初回は固定2問（体験→ターゲット）で選択肢だけAI生成', () async {
+      final client = FakeOnDeviceClient(
+        responses: [
+          '{"choices":["静けさを取り戻す","小さな達成感を味わう","誰かと笑い合う"]}',
+          '{"choices":["在宅ワーカー","学生","子育て中の親"]}',
+        ],
+      );
+      final b = OnDeviceBackend(client: client);
+      final q1 = await b.nextQuestion(
+        idea: _idea(),
+        history: const [],
+        firstDig: const FirstDigContext(),
+      );
+      expect(q1.id, 'why');
+      expect(q1.text, '目指す体験は？');
+      expect(q1.choices, ['静けさを取り戻す', '小さな達成感を味わう', '誰かと笑い合う']);
+      const firstAnswer = QaEntry(
+        questionId: 'why',
+        question: '目指す体験は？',
+        answer: '静けさを取り戻す',
+        axis: 'why',
+      );
+      final q2 = await b.nextQuestion(
+        idea: _idea(),
+        history: const [firstAnswer],
+        firstDig: const FirstDigContext(firstAnswer: firstAnswer),
+      );
+      expect(q2.id, 'who');
+      expect(q2.text, 'ターゲットは？');
+      expect(q2.choices, ['在宅ワーカー', '学生', '子育て中の親']);
+    });
+
     test('まとめJSONを解釈できる（体力測定つき）', () async {
       final b = OnDeviceBackend(
-          client: FakeOnDeviceClient(responses: [_memoJson]));
-      final memo = await b.summarize(idea: _idea(), history: const [], version: 1);
+        client: FakeOnDeviceClient(responses: [_memoJson]),
+      );
+      final memo = await b.summarize(
+        idea: _idea(),
+        history: const [],
+        version: 1,
+      );
       expect(memo.what, '散歩を記録するアプリ');
       expect(memo.ease, 2);
       expect(memo.spark, 3);
@@ -213,8 +251,7 @@ void main() {
       expect(b.lastStatus, OnDeviceStatus.checkFailed);
     });
 
-    test('状態確認が取れない端末では prepareModel は生成で確かめる案内を出す',
-        () async {
+    test('状態確認が取れない端末では prepareModel は生成で確かめる案内を出す', () async {
       final b = OnDeviceBackend(
         client: FakeOnDeviceClient(
           status: OnDeviceStatus.checkFailed,
@@ -235,7 +272,8 @@ void main() {
 
     test('利用不可の端末では例外', () async {
       final b = OnDeviceBackend(
-          client: FakeOnDeviceClient(status: OnDeviceStatus.unavailable));
+        client: FakeOnDeviceClient(status: OnDeviceStatus.unavailable),
+      );
       await expectLater(
         b.nextQuestion(idea: _idea(), history: const []),
         throwsA(isA<OnDeviceException>()),
@@ -347,22 +385,25 @@ void main() {
   group('診断（v0.3.1）', () {
     test('diagnose は状態と理由をそのまま返す', () async {
       final b = OnDeviceBackend(
-          client: FakeOnDeviceClient(
-              status: OnDeviceStatus.unavailable,
-              message: 'AICore is not available'));
+        client: FakeOnDeviceClient(
+          status: OnDeviceStatus.unavailable,
+          message: 'AICore is not available',
+        ),
+      );
       final check = await b.diagnose();
       expect(check.status, OnDeviceStatus.unavailable);
       expect(check.message, contains('AICore'));
     });
 
-    test('利用不可の理由が lastError と チェーンの lastOnDeviceError に残る',
-        () async {
+    test('利用不可の理由が lastError と チェーンの lastOnDeviceError に残る', () async {
       final backend = ResilientBackend(
         null,
         onDevice: OnDeviceBackend(
-            client: FakeOnDeviceClient(
-                status: OnDeviceStatus.unavailable,
-                message: 'AICore is not available')),
+          client: FakeOnDeviceClient(
+            status: OnDeviceStatus.unavailable,
+            message: 'AICore is not available',
+          ),
+        ),
       );
       await backend.nextQuestion(idea: _idea(), history: const []);
       expect(backend.lastOnDeviceFailed, isTrue);
@@ -375,7 +416,8 @@ void main() {
       final backend = ResilientBackend(
         null,
         onDevice: OnDeviceBackend(
-            client: FakeOnDeviceClient(responses: [_qJson])),
+          client: FakeOnDeviceClient(responses: [_qJson]),
+        ),
       );
       final q = await backend.nextQuestion(idea: _idea(), history: const []);
       expect(q.text, '誰に使ってほしい？');
@@ -388,8 +430,8 @@ void main() {
       final backend = ResilientBackend(
         null,
         onDevice: OnDeviceBackend(
-            client:
-                FakeOnDeviceClient(status: OnDeviceStatus.unavailable)),
+          client: FakeOnDeviceClient(status: OnDeviceStatus.unavailable),
+        ),
       );
       final q = await backend.nextQuestion(idea: _idea(), history: const []);
       expect(q.text, isNotEmpty); // 定型質問が返る
@@ -495,41 +537,55 @@ void main() {
       expect(b.lifecycle, OnDeviceLifecycle.cancelled);
     });
 
-    test('Prompts._safeText は DEL・C1・Bidi 制御文字を拒否し、parseQuestion の id も検査する', () {
-      for (final ch in ['\x7F', '\u0080', '\u009F', '\u061C', '\u200E', '\u200F', '\u202A', '\u202E', '\u2066', '\u2069']) {
+    test(
+      'Prompts._safeText は DEL・C1・Bidi 制御文字を拒否し、parseQuestion の id も検査する',
+      () {
+        for (final ch in [
+          '\x7F',
+          '\u0080',
+          '\u009F',
+          '\u061C',
+          '\u200E',
+          '\u200F',
+          '\u202A',
+          '\u202E',
+          '\u2066',
+          '\u2069',
+        ]) {
+          expect(
+            Prompts.parseQuestion(
+              '{"id":"q1","text":"テスト$ch文字列","choices":["はい","いいえ"]}',
+            ),
+            isNull,
+            reason: 'codeUnit=0x${ch.codeUnitAt(0).toRadixString(16)}',
+          );
+        }
+        // id の長さ64超過・制御文字を拒否
         expect(
           Prompts.parseQuestion(
-            '{"id":"q1","text":"テスト$ch文字列","choices":["はい","いいえ"]}',
+            '{"id":"${'a' * 65}","text":"質問","choices":["はい","いいえ"]}',
           ),
           isNull,
-          reason: 'codeUnit=0x${ch.codeUnitAt(0).toRadixString(16)}',
         );
-      }
-      // id の長さ64超過・制御文字を拒否
-      expect(
-        Prompts.parseQuestion(
-          '{"id":"${'a' * 65}","text":"質問","choices":["はい","いいえ"]}',
-        ),
-        isNull,
-      );
-      expect(
-        Prompts.parseQuestion(
-          '{"id":"q1\u202E","text":"質問","choices":["はい","いいえ"]}',
-        ),
-        isNull,
-      );
-      expect(
-        Prompts.parseQuestion(
-          '{"id":"q1\\n2","text":"質問","choices":["はい","いいえ"]}',
-        ),
-        isNull,
-      );
-      // 空文字 id は既定値 ai に丸める
-      final emptyId = Prompts.parseQuestion(
-        '{"id":"  ","text":"質問","choices":["はい","いいえ"]}',
-      );
-      expect(emptyId?.id, 'ai');
-    });
+        expect(
+          Prompts.parseQuestion(
+            '{"id":"q1\u202E","text":"質問","choices":["はい","いいえ"]}',
+          ),
+          isNull,
+        );
+        expect(
+          Prompts.parseQuestion(
+            '{"id":"q1\\n2","text":"質問","choices":["はい","いいえ"]}',
+          ),
+          isNull,
+        );
+        // 空文字 id は既定値 ai に丸める
+        final emptyId = Prompts.parseQuestion(
+          '{"id":"  ","text":"質問","choices":["はい","いいえ"]}',
+        );
+        expect(emptyId?.id, 'ai');
+      },
+    );
 
     test('parseFirstDigQuestion は choice を trim し、parseMemo(reviewDraft) は null を空文字として許容する', () {
       const ctx = FirstDigContext();
@@ -627,75 +683,86 @@ void main() {
       );
       final errorCheck = await errorBackend.diagnose();
       expect(errorCheck.status, OnDeviceStatus.checkFailed);
-      expect(errorCheck.message, isNot(contains('SECRET_INTERNAL_STACK_DETAIL')));
-      expect(cleared, 2);
-    });
-
-    test('_prepare の checkStatus 失敗（タイムアウト/例外）で clearCachedStatus が呼ばれる', () async {
-      var cleared = 0;
-      final timeoutBackend = OnDeviceBackend(
-        client: FakeOnDeviceClient(
-          statusDelay: const Duration(milliseconds: 200),
-        ),
-        statusTimeout: const Duration(milliseconds: 50),
-        clearCachedStatus: () => cleared++,
-      );
-      await expectLater(
-        timeoutBackend.nextQuestion(idea: _idea(), history: const []),
-        throwsA(isA<OnDeviceException>()),
-      );
-      expect(timeoutBackend.lifecycle, OnDeviceLifecycle.timedOut);
-      expect(cleared, 1);
-
-      final errorBackend = OnDeviceBackend(
-        client: FakeOnDeviceClient(
-          statusError: const OnDeviceAiGenerationException('RAW_NATIVE_ERR'),
-        ),
-        clearCachedStatus: () => cleared++,
-      );
-      await expectLater(
-        errorBackend.prepareModel(),
-        throwsA(
-          isA<OnDeviceException>().having(
-            (e) => e.message,
-            'message',
-            isNot(contains('RAW_NATIVE_ERR')),
-          ),
-        ),
+      expect(
+        errorCheck.message,
+        isNot(contains('SECRET_INTERNAL_STACK_DETAIL')),
       );
       expect(cleared, 2);
     });
 
-    test('downloadTimeout で timedOut になり、OnDeviceAiException.message をそのまま露出しない', () async {
-      final dlTimeoutBackend = OnDeviceBackend(
-        client: FakeOnDeviceClient(
-          status: OnDeviceStatus.needsDownload,
-          downloadDelay: const Duration(milliseconds: 200),
-        ),
-        downloadTimeout: const Duration(milliseconds: 50),
-      );
-      await expectLater(
-        dlTimeoutBackend.prepareModel(),
-        throwsA(isA<OnDeviceException>()),
-      );
-      expect(dlTimeoutBackend.lifecycle, OnDeviceLifecycle.timedOut);
-
-      final genErrBackend = OnDeviceBackend(
-        client: FakeOnDeviceClient(
-          generateError: const OnDeviceAiGenerationException('NATIVE_JNI_CRASH'),
-        ),
-      );
-      await expectLater(
-        genErrBackend.nextQuestion(idea: _idea(), history: const []),
-        throwsA(
-          isA<OnDeviceException>().having(
-            (e) => e.message,
-            'message',
-            isNot(contains('NATIVE_JNI_CRASH')),
+    test(
+      '_prepare の checkStatus 失敗（タイムアウト/例外）で clearCachedStatus が呼ばれる',
+      () async {
+        var cleared = 0;
+        final timeoutBackend = OnDeviceBackend(
+          client: FakeOnDeviceClient(
+            statusDelay: const Duration(milliseconds: 200),
           ),
-        ),
-      );
-    });
+          statusTimeout: const Duration(milliseconds: 50),
+          clearCachedStatus: () => cleared++,
+        );
+        await expectLater(
+          timeoutBackend.nextQuestion(idea: _idea(), history: const []),
+          throwsA(isA<OnDeviceException>()),
+        );
+        expect(timeoutBackend.lifecycle, OnDeviceLifecycle.timedOut);
+        expect(cleared, 1);
+
+        final errorBackend = OnDeviceBackend(
+          client: FakeOnDeviceClient(
+            statusError: const OnDeviceAiGenerationException('RAW_NATIVE_ERR'),
+          ),
+          clearCachedStatus: () => cleared++,
+        );
+        await expectLater(
+          errorBackend.prepareModel(),
+          throwsA(
+            isA<OnDeviceException>().having(
+              (e) => e.message,
+              'message',
+              isNot(contains('RAW_NATIVE_ERR')),
+            ),
+          ),
+        );
+        expect(cleared, 2);
+      },
+    );
+
+    test(
+      'downloadTimeout で timedOut になり、OnDeviceAiException.message をそのまま露出しない',
+      () async {
+        final dlTimeoutBackend = OnDeviceBackend(
+          client: FakeOnDeviceClient(
+            status: OnDeviceStatus.needsDownload,
+            downloadDelay: const Duration(milliseconds: 200),
+          ),
+          downloadTimeout: const Duration(milliseconds: 50),
+        );
+        await expectLater(
+          dlTimeoutBackend.prepareModel(),
+          throwsA(isA<OnDeviceException>()),
+        );
+        expect(dlTimeoutBackend.lifecycle, OnDeviceLifecycle.timedOut);
+
+        final genErrBackend = OnDeviceBackend(
+          client: FakeOnDeviceClient(
+            generateError: const OnDeviceAiGenerationException(
+              'NATIVE_JNI_CRASH',
+            ),
+          ),
+        );
+        await expectLater(
+          genErrBackend.nextQuestion(idea: _idea(), history: const []),
+          throwsA(
+            isA<OnDeviceException>().having(
+              (e) => e.message,
+              'message',
+              isNot(contains('NATIVE_JNI_CRASH')),
+            ),
+          ),
+        );
+      },
+    );
 
     test('iOS でトークン過小評価を補正し、downloadable は案内メッセージ付き unavailable になる', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -727,10 +794,7 @@ void main() {
       );
       final backend = OnDeviceBackend(client: client);
       final longNote = 'あ' * 3000;
-      await expectLater(
-        client.generate(longNote),
-        throwsA(isA<Exception>()),
-      );
+      await expectLater(client.generate(longNote), throwsA(isA<Exception>()));
 
       // nameCandidates でも iOS ではネイティブスキーマが渡される
       platform.responder = (prompt, history) =>

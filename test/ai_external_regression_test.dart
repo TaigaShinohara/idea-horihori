@@ -187,34 +187,38 @@ void main() {
     });
   });
 
-  group('2. 本人が答えた次の一歩を残す', () {
-    for (final next in ['', '友人に試してもらう', _step]) {
-      test('AIのnextStep="$next"', () {
-        final memo = Prompts.parseMemo(
-          jsonEncode({'what': '散歩アプリ', 'nextStep': next}),
-          version: 1,
-          reviewDraft: true,
-          history: _history,
-        )!;
-        expect(memo.nextStep, _step);
-        expect(memo.openQuestions, contains('散歩アプリ'));
-        expect(memo.openQuestions, isNot(contains(_step)));
-        if (next == '友人に試してもらう') {
-          expect(memo.openQuestions, contains(next));
-        }
-      });
-    }
+  group('2. AIの下書きをそのまま採用する（v0.6.8）', () {
+    test('AIの文は欄に残り、未確認のことへは回さない', () {
+      final memo = Prompts.parseMemo(
+        jsonEncode({'what': '散歩アプリ', 'nextStep': '友人に試してもらう'}),
+        version: 1,
+        reviewDraft: true,
+        history: _history,
+      )!;
+      expect(memo.what, '散歩アプリ');
+      expect(memo.nextStep, '友人に試してもらう');
+      expect(memo.openQuestions, isNot(contains('散歩アプリ')));
+    });
 
-    test('AIが別の欄に書き写しても二重にしない', () {
+    test('AIのnextStepが空なら、本人が答えた次の一歩で埋める', () {
+      final memo = Prompts.parseMemo(
+        jsonEncode({'what': '散歩アプリ', 'nextStep': ''}),
+        version: 1,
+        reviewDraft: true,
+        history: _history,
+      )!;
+      expect(memo.nextStep, _step);
+    });
+
+    test('AIが別の欄に書いた文はその欄に残る', () {
       final memo = Prompts.parseMemo(
         jsonEncode({'how': _step, 'nextStep': ''}),
         version: 1,
         reviewDraft: true,
         history: _history,
       )!;
+      expect(memo.how, _step);
       expect(memo.nextStep, _step);
-      expect(memo.how, '');
-      expect(memo.openQuestions, '');
     });
   });
 

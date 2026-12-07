@@ -446,7 +446,7 @@ $descriptions
       return '''
 アプリのアイデア「$titleText」の確認用下書きを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
 各項目は元メモの制約と今回の回答をふまえ、1〜2文の簡潔な日本語でまとめてください。
-根拠のない内容は加えず、まだ決まっていない項目は空文字 "" にしてください。${structuredOutput ? '' : plainFormat}
+すべての項目を必ず埋めてください。回答で直接決まっていない項目も、タイトル・元メモ・回答全体から最もふさわしい内容を考えて補ってください。本当に判断材料がない事柄だけ「未確認のこと」に書いてください。${structuredOutput ? '' : plainFormat}
 ''';
     }
     return '''
@@ -663,12 +663,31 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
         createdAt: now ?? DateTime.now(),
         version: version,
       );
-      if (history.isEmpty) return draft;
-      return ReviewDraftGrounding.fromAnswers(
-        history,
-        budget: budget,
-        note: note,
-      ).replaceModelText(draft);
+      // v0.6.8（本人の指示）: 下書きはAIの文をそのまま採用する。
+      // 旧仕様は「回答原文と一致しない文は未確認のことへ寄せる」ため、
+      // 言い換えが多い端末AIでは決めたことが空欄ばかりになった。
+      // 回答がない箇所も、プロンプト側でベストな内容で埋めさせる。
+      if (history.isNotEmpty &&
+          draft.what.isEmpty &&
+          draft.who.isEmpty &&
+          draft.why.isEmpty &&
+          draft.how.isEmpty) {
+        // 回答があるのに中身のない下書きは成功扱いにしない
+        // （次善の経路へ落とす）。履歴なしの正規化契約は従来どおり。
+        return null;
+      }
+      var step = draft.nextStep;
+      if (step.isEmpty && history.isNotEmpty) {
+        // 次の一歩だけは例外: 本人が自分の言葉で答えた行動があれば、
+        // AIが空欄にしたときの最善の埋め方としてそれを使う。
+        step = ReviewDraftGrounding.fromAnswers(
+          history,
+          budget: budget,
+          note: note,
+        ).build(version: version, now: draft.createdAt).nextStep;
+      }
+      if (step.isEmpty) step = '続きを深掘りする';
+      return step == draft.nextStep ? draft : draft.copyWith(nextStep: step);
     }
     final values = <String>[];
     for (final key in _memoFields) {

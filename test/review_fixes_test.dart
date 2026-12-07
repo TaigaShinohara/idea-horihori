@@ -161,7 +161,7 @@ void main() {
     expect(saved.copyWith(openQuestions: '未確認').spark, 2);
   });
 
-  test('最初の質問の回答は対応する欄に入り、AIの言い換えは未確認へ回す', () {
+  test('最初の質問の回答は対応する欄に入り、AIの下書きは言い換えでも欄に残る', () {
     const audience = QaEntry(
       questionId: 'guided_1_audience',
       question: '誰が使う？',
@@ -199,8 +199,9 @@ void main() {
     );
     expect(grounded, isNotNull);
     expect(grounded!.who, '自分みたいな個人');
-    expect(grounded.what, '');
-    expect(grounded.openQuestions, contains('個人向けの新しい記録アプリ'));
+    // v0.6.8: AIの言い換えも「決めたこと」に残す（未確認へ回さない）。
+    expect(grounded.what, '個人向けの新しい記録アプリ');
+    expect(grounded.openQuestions, isNot(contains('個人向けの新しい記録アプリ')));
   });
 
   test('続きを書いたアイデアが一覧の上に来る', () async {
