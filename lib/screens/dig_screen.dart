@@ -1504,8 +1504,10 @@ class ChoiceRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
+              // 推奨は「（推奨）」の文字だけで示し、枠では目立たせない
+              // （本人の指示 2026-12-07）。色枠は「選択中」だけに使う。
               border: Border.all(
-                color: recommended || selected ? accent : Colors.transparent,
+                color: selected ? accent : Colors.transparent,
                 width: 1.2,
               ),
             ),
