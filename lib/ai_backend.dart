@@ -138,23 +138,35 @@ abstract class _GuidedRemoteBackend implements GuidedDigBackend {
     FirstDigContext? firstDig,
   }) async {
     if (firstDig != null) {
-      final input = Prompts.firstDigQuestion(
-        title: idea.title,
-        note: idea.note,
-        context: firstDig,
-        style: style,
-        viewpoint: viewpoint,
-        structuredOutput: structuredOutput,
+      // v0.6.7: 初回の2問は固定質問（目指す体験／ターゲット）。
+      // 質問文は固定し、AI はメモと回答に即した選択肢だけを作る。
+      // 解釈できなければ例外にして、定型の固定質問へ倒す。
+      final fixed = FallbackQuestions.styled(
+        FallbackQuestions.fixedOpening(firstDig),
+        style,
       );
-      final text = await generatePrompt(input.prompt, input.schema);
-      final question = Prompts.parseFirstDigQuestion(
-        text,
-        context: firstDig,
-        anchorSource: input.anchorSource,
-        style: style,
+      final excluded = firstDig.excludedQuestion;
+      final text = await generatePrompt(
+        Prompts.fixedQuestionChoices(
+          title: idea.title,
+          note: idea.note,
+          history: history,
+          questionText: fixed.text,
+          excludedChoices: excluded != null && excluded.id == fixed.id
+              ? excluded.choices
+              : const [],
+          conceptSet: idea.conceptSet,
+        ),
+        Prompts.choicesSchema,
       );
-      if (question == null) throw badResponse;
-      return question;
+      final choices = Prompts.parseChoices(text);
+      if (choices == null) throw badResponse;
+      return DigQuestion(
+        id: fixed.id,
+        text: fixed.text,
+        choices: choices,
+        axis: fixed.axis,
+      );
     }
     final text = await generatePrompt(
       Prompts.nextQuestion(
@@ -331,8 +343,7 @@ class GeminiBackend extends _GuidedRemoteBackend {
               throw GeminiFailure.unavailable;
             }
             final message = details is Map ? details['message'] : null;
-            if (message is String &&
-                message.toLowerCase().contains('model')) {
+            if (message is String && message.toLowerCase().contains('model')) {
               throw GeminiFailure.invalidModel;
             }
           } on FormatException {
@@ -375,7 +386,10 @@ class GeminiBackend extends _GuidedRemoteBackend {
   }
 
   @override
-  Future<String> generatePrompt(String prompt, Map<String, Object> schema) async {
+  Future<String> generatePrompt(
+    String prompt,
+    Map<String, Object> schema,
+  ) async {
     final decoded = await _request(
       body: {
         'contents': [
@@ -647,9 +661,9 @@ class ResilientBackend implements GuidedDigBackend {
   DigModeKind get currentModeKind {
     final s = lastSource;
     if (s == AnswerSource.onDevice) return DigModeKind.onDevice;
-    if (s == AnswerSource.remote || s == AnswerSource.chatGpt) return DigModeKind.ai;
-    if (s == AnswerSource.local &&
-        (lastOnDeviceFailed || lastRemoteFailed)) {
+    if (s == AnswerSource.remote || s == AnswerSource.chatGpt)
+      return DigModeKind.ai;
+    if (s == AnswerSource.local && (lastOnDeviceFailed || lastRemoteFailed)) {
       return DigModeKind.templateFailed;
     }
     if (s == AnswerSource.local) return DigModeKind.templateNoKey;

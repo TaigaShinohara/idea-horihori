@@ -26,15 +26,31 @@ enum GrowthStage { seed, sprout, fruit }
 
 extension GrowthStageX on GrowthStage {
   String get emoji => switch (this) {
-        GrowthStage.seed => '🌱',
-        GrowthStage.sprout => '🌿',
-        GrowthStage.fruit => '🌳',
-      };
+    GrowthStage.seed => '🌱',
+    GrowthStage.sprout => '🌿',
+    GrowthStage.fruit => '🌳',
+  };
   String get label => switch (this) {
-        GrowthStage.seed => '種',
-        GrowthStage.sprout => '芽',
-        GrowthStage.fruit => '実',
-      };
+    GrowthStage.seed => '種',
+    GrowthStage.sprout => '芽',
+    GrowthStage.fruit => '実',
+  };
+}
+
+/// 選択肢末尾の「（推奨）」マーカー（v0.6.7）。
+/// AI が最もおすすめの選択肢1つに付ける。表示では目印として残し、
+/// 回答として保存するときは [stripRecommendedMark] で外す。
+const String kRecommendedMark = '（推奨）';
+
+bool isRecommendedChoice(String choice) =>
+    choice.trimRight().endsWith(kRecommendedMark);
+
+String stripRecommendedMark(String choice) {
+  final trimmed = choice.trimRight();
+  if (!trimmed.endsWith(kRecommendedMark)) return choice;
+  return trimmed
+      .substring(0, trimmed.length - kRecommendedMark.length)
+      .trimRight();
 }
 
 /// AI（またはフォールバック）が出す質問1つ。
@@ -177,12 +193,14 @@ class MemoInput {
   };
 
   static MemoInput? fromJson(Object? value) {
-    if (value case {
-      'title': final String title,
-      'note': final String note,
-      'sessionId': final String sessionId,
-      'answerCount': final int answerCount,
-    } when sessionId.isNotEmpty && answerCount >= 0) {
+    if (value
+        case {
+          'title': final String title,
+          'note': final String note,
+          'sessionId': final String sessionId,
+          'answerCount': final int answerCount,
+        }
+        when sessionId.isNotEmpty && answerCount >= 0) {
       return MemoInput(
         title: title,
         note: note,
@@ -209,6 +227,7 @@ class PlanMemo {
   final int version;
   final AnswerSource? source;
   final MemoInput? input;
+
   /// 確認画面を通るメモでは空文字も可。null は従来の形式。
   final String? openQuestions;
 
@@ -275,8 +294,10 @@ class PlanMemo {
   bool canConfirm(Idea idea) =>
       hasReviewContent ||
       (input?.note.trim().isNotEmpty ?? false) ||
-      (input?.answersFor(idea).any((entry) =>
-          entry.substantiveAnswer.isNotEmpty) ?? false);
+      (input
+              ?.answersFor(idea)
+              .any((entry) => entry.substantiveAnswer.isNotEmpty) ??
+          false);
 
   Map<String, dynamic> toJson() => {
     'what': what,
@@ -326,8 +347,7 @@ class PlanMemo {
 /// 保存したメモに、欄の埋まり方から作りやすさとワクワク度を付ける。
 /// 決まった欄も次に試すことも空なら、点数は付けない。
 PlanMemo withSavedFitness(PlanMemo memo) {
-  final hasPath =
-      memo.hasConfirmedDetails || memo.nextStep.trim().isNotEmpty;
+  final hasPath = memo.hasConfirmedDetails || memo.nextStep.trim().isNotEmpty;
   if (!hasPath) return memo;
   final buildSlots = [
     memo.what,
@@ -355,10 +375,12 @@ class MemoDraft {
   };
 
   static MemoDraft? fromJson(Object? value) {
-    if (value case {
-      'revision': final String revision,
-      'memo': final Map<String, dynamic> json,
-    } when revision.isNotEmpty) {
+    if (value
+        case {
+          'revision': final String revision,
+          'memo': final Map<String, dynamic> json,
+        }
+        when revision.isNotEmpty) {
       try {
         final memo = PlanMemo.fromJson(json);
         if (memo.input != null && memo.openQuestions != null) {
@@ -468,39 +490,40 @@ class DigSession {
   );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'startedAt': startedAt.toIso8601String(),
-        'answers': answers.map((e) => e.toJson()).toList(),
-        'pendingQuestion': pendingQuestion?.toJson(),
-        'finished': finished,
-        'viewpoint': viewpoint.storageValue,
-        'contrarianAsked': contrarianAsked,
-        if (guidedOpening) 'guidedOpening': true,
-        if (replacedPositions.isNotEmpty)
-          'replacedPositions': replacedPositions.toList(),
-        if (reviewDraft != null) 'reviewDraft': reviewDraft!.toJson(),
-        if (reviewDraft != null && reviewOpen) 'reviewOpen': true,
-      };
+    'id': id,
+    'startedAt': startedAt.toIso8601String(),
+    'answers': answers.map((e) => e.toJson()).toList(),
+    'pendingQuestion': pendingQuestion?.toJson(),
+    'finished': finished,
+    'viewpoint': viewpoint.storageValue,
+    'contrarianAsked': contrarianAsked,
+    if (guidedOpening) 'guidedOpening': true,
+    if (replacedPositions.isNotEmpty)
+      'replacedPositions': replacedPositions.toList(),
+    if (reviewDraft != null) 'reviewDraft': reviewDraft!.toJson(),
+    if (reviewDraft != null && reviewOpen) 'reviewOpen': true,
+  };
   factory DigSession.fromJson(Map<String, dynamic> j) => DigSession(
-        id: j['id'] as String,
-        startedAt: DateTime.tryParse(j['startedAt'] as String? ?? '') ?? DateTime.now(),
-        answers: (j['answers'] as List? ?? [])
-            .map((e) => QaEntry.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        pendingQuestion: j['pendingQuestion'] == null
-            ? null
-            : DigQuestion.fromJson(j['pendingQuestion'] as Map<String, dynamic>),
-        finished: j['finished'] as bool? ?? false,
-        viewpoint: DigViewpointX.fromStorage(j['viewpoint'] as String?),
-        contrarianAsked: j['contrarianAsked'] as bool? ?? false,
-        guidedOpening: j['guidedOpening'] == true,
-        replacedPositions: switch (j['replacedPositions']) {
-          final List<dynamic> positions => positions.whereType<int>().toSet(),
-          _ => null,
-        },
-        reviewDraft: MemoDraft.fromJson(j['reviewDraft']),
-        reviewOpen: j['reviewOpen'] == true,
-      )..dropStaleState();
+    id: j['id'] as String,
+    startedAt:
+        DateTime.tryParse(j['startedAt'] as String? ?? '') ?? DateTime.now(),
+    answers: (j['answers'] as List? ?? [])
+        .map((e) => QaEntry.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    pendingQuestion: j['pendingQuestion'] == null
+        ? null
+        : DigQuestion.fromJson(j['pendingQuestion'] as Map<String, dynamic>),
+    finished: j['finished'] as bool? ?? false,
+    viewpoint: DigViewpointX.fromStorage(j['viewpoint'] as String?),
+    contrarianAsked: j['contrarianAsked'] as bool? ?? false,
+    guidedOpening: j['guidedOpening'] == true,
+    replacedPositions: switch (j['replacedPositions']) {
+      final List<dynamic> positions => positions.whereType<int>().toSet(),
+      _ => null,
+    },
+    reviewDraft: MemoDraft.fromJson(j['reviewDraft']),
+    reviewOpen: j['reviewOpen'] == true,
+  )..dropStaleState();
 
   /// 壊れた回答だけを飛ばし、読める回答と下書きは残す。
   /// セッション自体のIDが読めないときだけ session は null。
@@ -623,9 +646,7 @@ class ConceptSet {
   };
   factory ConceptSet.fromJson(Map<String, dynamic> j) => ConceptSet(
     concept: j['concept'] as String? ?? '',
-    pillars: (j['pillars'] as List? ?? [])
-        .map((e) => e.toString())
-        .toList(),
+    pillars: (j['pillars'] as List? ?? []).map((e) => e.toString()).toList(),
     updatedAt:
         DateTime.tryParse(j['updatedAt'] as String? ?? '') ?? DateTime.now(),
     source: AnswerSource.fromJson(j['source']),
@@ -653,11 +674,10 @@ class Idea {
     List<PlanMemo>? memos,
     this.archived = false,
     this.conceptSet,
-  })  : sessions = sessions ?? [],
-        memos = memos ?? [];
+  }) : sessions = sessions ?? [],
+       memos = memos ?? [];
 
-  int get totalAnswers =>
-      sessions.fold(0, (sum, s) => sum + s.answers.length);
+  int get totalAnswers => sessions.fold(0, (sum, s) => sum + s.answers.length);
 
   /// 未完了で再開できるセッション（最後のもの）。
   DigSession? get resumableSession {
@@ -671,31 +691,32 @@ class Idea {
   double get growthValue => growthValueFor(this);
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'note': note,
-        'createdAt': createdAt.toIso8601String(),
-        'sessions': sessions.map((e) => e.toJson()).toList(),
-        'memos': memos.map((e) => e.toJson()).toList(),
-        'archived': archived,
-        if (conceptSet != null) 'conceptSet': conceptSet!.toJson(),
-      };
+    'id': id,
+    'title': title,
+    'note': note,
+    'createdAt': createdAt.toIso8601String(),
+    'sessions': sessions.map((e) => e.toJson()).toList(),
+    'memos': memos.map((e) => e.toJson()).toList(),
+    'archived': archived,
+    if (conceptSet != null) 'conceptSet': conceptSet!.toJson(),
+  };
   factory Idea.fromJson(Map<String, dynamic> j) => Idea(
-        id: j['id'] as String,
-        title: j['title'] as String? ?? '',
-        note: j['note'] as String? ?? '',
-        createdAt: DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
-        sessions: (j['sessions'] as List? ?? [])
-            .map((e) => DigSession.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        memos: (j['memos'] as List? ?? [])
-            .map((e) => PlanMemo.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        archived: j['archived'] as bool? ?? false,
-        conceptSet: j['conceptSet'] is Map<String, dynamic>
-            ? ConceptSet.fromJson(j['conceptSet'] as Map<String, dynamic>)
-            : null,
-      );
+    id: j['id'] as String,
+    title: j['title'] as String? ?? '',
+    note: j['note'] as String? ?? '',
+    createdAt:
+        DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
+    sessions: (j['sessions'] as List? ?? [])
+        .map((e) => DigSession.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    memos: (j['memos'] as List? ?? [])
+        .map((e) => PlanMemo.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    archived: j['archived'] as bool? ?? false,
+    conceptSet: j['conceptSet'] is Map<String, dynamic>
+        ? ConceptSet.fromJson(j['conceptSet'] as Map<String, dynamic>)
+        : null,
+  );
 
   /// 壊れた回答や企画メモだけを飛ばしてアイデアを読む。
   /// IDが無いときだけアイデア全体を捨てる。
