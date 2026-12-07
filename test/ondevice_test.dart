@@ -621,7 +621,7 @@ void main() {
         reviewDraft: true,
         structuredOutput: false,
       );
-      expect(reviewPrompt, contains('{"what":"何を作るか"'));
+      expect(reviewPrompt, contains('{"catch":"キャッチコピー","what":"何を作るか"'));
     });
   });
 
