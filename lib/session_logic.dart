@@ -7,9 +7,52 @@ import 'models.dart';
 bool contrarianDue(DigSession session) =>
     !session.contrarianAsked && session.answers.length == 3;
 
+/// 企画メモにまとめられる最低の回答数（v0.6.7・本人の指定）。
+/// 1〜2問で「まとめる」が出るのは早すぎるので、3問までは必ず続ける。
+const int minAnswersToSummarize = 3;
+
 /// 今セッションを企画メモにまとめられるか（S-02）。
-/// 2周目0問目での誤爆を防ぐため、今セッションの回答が1件以上あるときのみ true。
-bool canSummarizeSession(DigSession session) => session.answers.isNotEmpty;
+/// v0.6.7: 最低3問答えてから。2周目0問目での誤爆防止も兼ねる。
+bool canSummarizeSession(DigSession session) =>
+    session.answers.length >= minAnswersToSummarize;
+
+/// 具体化率（v0.6.7・本人の指定した階段）。
+/// 3問で50%＝企画書にできる最低ライン。以後は逓減しながら100%へ。
+/// 100%を超えても深掘りは続けられる（率は100のまま）。
+double concretenessPercent(int answeredCount) {
+  const steps = <double>[
+    0,
+    15,
+    30,
+    50,
+    75,
+    85,
+    90,
+    92,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    99.5,
+    99.7,
+    99.8,
+    99.9,
+    100,
+  ];
+  if (answeredCount < 0) return 0;
+  if (answeredCount >= steps.length) return 100;
+  return steps[answeredCount];
+}
+
+/// 具体化率の表示文字列。整数は小数なし、小数は1桁まで。
+String concretenessLabel(int answeredCount) {
+  final value = concretenessPercent(answeredCount);
+  return value == value.truncateToDouble()
+      ? '${value.toInt()}%'
+      : '${value.toStringAsFixed(1)}%';
+}
 
 /// アイデアがすでに1周目（確定メモまたは完了済み回答）を終えているか（R-01）。
 bool hasCompletedPriorRound(Idea idea) =>

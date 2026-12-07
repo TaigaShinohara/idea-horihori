@@ -29,7 +29,10 @@ class Prompts {
       'who': {'type': 'string', 'description': '誰のためか（未定なら空文字）'},
       'why': {'type': 'string', 'description': 'どんな困りごとを解くか（未定なら空文字）'},
       'how': {'type': 'string', 'description': 'どうやって助けるか（未定なら空文字）'},
-      'openQuestions': {'type': 'string', 'description': '未確認・迷っていること（なければ空文字）'},
+      'openQuestions': {
+        'type': 'string',
+        'description': '未確認・迷っていること（なければ空文字）',
+      },
       'nextStep': {'type': 'string', 'description': '次に試すこと（未定なら空文字）'},
     },
     'required': _draftFields,
@@ -183,12 +186,76 @@ class Prompts {
 ${_historyText(history, budget)}
 
 次に聞く質問を「1つだけ」考えてください。条件:
-- 企画を具体化するために今いちばん効く質問にする
+- ユーザーのメモと、これまでの回答すべてを踏まえて考える。すでに決まったことは聞き直さない
+- 企画書の5項目（何を作るか／ターゲット／目指す体験・なぜ作るか／どうやって実現するか／次の一歩）のうち、まだ埋まっていない・弱い項目を埋める質問にする
+- 選択肢は、メモと回答の内容に即した具体的なものにする。ふわっとした一般論の選択肢は禁止
 - 回答の選択肢をちょうど3つ作る。3つ目は発想を広げる選択肢にする
+- 選択肢のうち最もおすすめの1つには、末尾に「（推奨）」を付ける
 - 質問も選択肢も短く、日本語で$viewpointLine$contrarianLine
 出力はJSONのみ（コードフェンス禁止）:
-{"id":"q${history.length + 1}","text":"質問文","choices":["選択肢1","選択肢2","選択肢3"]}
+{"id":"q${history.length + 1}","text":"質問文","choices":["選択肢1（推奨）","選択肢2","選択肢3"]}
 ''';
+  }
+
+  /// 固定質問（目指す体験／ターゲット）用の選択肢だけを生成させるプロンプト。
+  /// 質問文はアプリ側で固定し、AI はメモと回答に即した選択肢3つを作る。
+  static const choicesSchema = {
+    'type': 'object',
+    'properties': {
+      'choices': {
+        'type': 'array',
+        'items': {'type': 'string'},
+        'minItems': 3,
+        'maxItems': 3,
+      },
+    },
+    'required': ['choices'],
+  };
+
+  static String fixedQuestionChoices({
+    required String title,
+    String note = '',
+    required List<QaEntry> history,
+    required String questionText,
+    List<String> excludedChoices = const [],
+    int budget = standardBudget,
+    ConceptSet? conceptSet,
+  }) {
+    final conceptPart = _conceptBlock(conceptSet, budget);
+    final excludedPart = excludedChoices.isEmpty
+        ? ''
+        : '\n前回出した選択肢（${excludedChoices.join('／')}）とは違う選択肢にすること。';
+    return '''
+あなたはアプリのアイデアを深掘りするインタビュアーです。
+アイデア: 「${_clip(title, 120)}」${note.isEmpty ? '' : '\nメモ: ${_clip(note, budget ~/ 10)}'}$conceptPart
+これまでのやりとり:
+${_historyText(history, budget)}
+
+質問「$questionText」への回答の選択肢をちょうど3つ作ってください。条件:
+- ユーザーのメモと、これまでの回答すべてを踏まえる。具体的な内容に即した選択肢にする。ふわっとした一般論は禁止
+- 3つ目は発想を広げる選択肢にする
+- 最もおすすめの1つには、末尾に「（推奨）」を付ける$excludedPart
+出力はJSONのみ（コードフェンス禁止）:
+{"choices":["選択肢1（推奨）","選択肢2","選択肢3"]}
+''';
+  }
+
+  /// 選択肢だけの応答JSONを解釈する（固定質問用）。不正なら null。
+  static List<String>? parseChoices(String text) {
+    final j = extractJson(text);
+    if (j == null) return null;
+    final rawChoices = j['choices'];
+    if (rawChoices is! List) return null;
+    final choices = rawChoices
+        .whereType<String>()
+        .map((choice) => choice.trim())
+        .where((s) => s.isNotEmpty)
+        .where((s) => _safeText(s) && s.length <= maxChoiceLength)
+        .toSet()
+        .take(3)
+        .toList();
+    if (choices.length < 2) return null;
+    return choices;
   }
 
   /// 同じ入力でプロンプトを作り、応答の引用先を検証する。
@@ -234,7 +301,8 @@ ${_historyText(history, budget)}
     final tone = style == DigStyle.friend ? '' : '具体的な未決事項を優先する。';
     final exampleKey = keys.isEmpty ? 'scene' : keys.first;
     return (
-      prompt: '''
+      prompt:
+          '''
 アプリ企画の最初に聞く観点を選ぶ。質問文は作らない。
 題: $titleText
 元メモ: $noteText
@@ -271,7 +339,8 @@ $descriptions
     final viewpointLine = viewpoint.promptLine;
     final exampleKey = keys.first;
     return (
-      prompt: '''
+      prompt:
+          '''
 アプリ企画で次に確かめたいことを分類する。質問文は作らない。
 題: $title
 元メモの条件: $note
@@ -311,7 +380,8 @@ $descriptions
       return context.followUpQuestion(choice, anchorSource, style: style);
     }
     for (final focus in OpeningFocus.values) {
-      if (focus.name != choice || focus.name == context.excludedQuestion?.axis) {
+      if (focus.name != choice ||
+          focus.name == context.excludedQuestion?.axis) {
         continue;
       }
       final question = focus.toQuestion(style);

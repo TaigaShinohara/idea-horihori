@@ -154,44 +154,34 @@ void main() {
     expect(fallback.choices, contains('今の手順にかかる時間'));
   });
 
-  test('定型の代案は前の質問と表示中の質問の軸を避ける', () async {
+  test('定型の初回2問は固定質問で、代案は選択肢だけが変わる', () async {
     final backend = ResilientBackend(null);
     final first = await backend.nextQuestion(
       idea: _idea(),
       history: const [],
       firstDig: const FirstDigContext(),
     );
-    expect(first.axis, 'scene');
+    expect(first.id, 'why');
+    expect(first.text, '目指す体験は？');
     expect(first.source, AnswerSource.local);
     final second = await backend.nextQuestion(
       idea: _idea(),
       history: const [_answer],
       firstDig: const FirstDigContext(firstAnswer: _answer),
     );
-    expect(second.axis, 'test');
+    expect(second.id, 'who');
+    expect(second.text, 'ターゲットは？');
+    // 「別の質問」は固定質問の文面を変えず、選択肢だけを差し替える。
     final alternative = await backend.nextQuestion(
       idea: _idea(),
-      history: const [_answer],
-      firstDig: FirstDigContext(firstAnswer: _answer, excludedQuestion: second),
-    );
-    expect(alternative.axis, 'obstacle');
-    expect(alternative.text, isNot(second.text));
-    final obstacle = await backend.nextQuestion(
-      idea: _idea(),
       history: const [],
-      firstDig: const FirstDigContext(
-        firstAnswer: QaEntry(
-          questionId: 'guided_1_test',
-          question: 'どんな方法を試す？',
-          answer: '紙で記録する',
-          axis: 'test',
-        ),
-      ),
+      firstDig: FirstDigContext(excludedQuestion: first),
     );
-    expect(obstacle.axis, 'obstacle');
+    expect(alternative.text, first.text);
+    expect(alternative.choices, isNot(first.choices));
   });
 
-  test('視点の定型で答えた質問は3問目以降でも既出扱いになる', () async {
+  test('視点があっても初回は固定質問で、視点質問はその後に出る', () async {
     final backend = ResilientBackend(null);
     final first = await backend.nextQuestion(
       idea: _idea(),
@@ -199,15 +189,20 @@ void main() {
       firstDig: const FirstDigContext(),
       viewpoint: DigViewpoint.money,
     );
-    expect(first.id, 'money_1');
-    expect(first.axis, 'audience');
+    expect(first.id, 'why');
     final history = [
       QaEntry(
-        questionId: first.id,
+        questionId: 'why',
         question: first.text,
-        answer: '使う本人',
-        axis: first.axis,
+        answer: '困ったときにすぐ助かる',
+        axis: 'why',
         source: first.source,
+      ),
+      const QaEntry(
+        questionId: 'who',
+        question: 'ターゲットは？',
+        answer: '使う本人',
+        axis: 'who',
       ),
     ];
     final next = await backend.nextQuestion(
@@ -215,8 +210,21 @@ void main() {
       history: history,
       viewpoint: DigViewpoint.money,
     );
-    expect(next.id, 'money_2');
-    expect(next.text, isNot(first.text));
+    expect(next.id, 'money_1');
+    final afterThat = await backend.nextQuestion(
+      idea: _idea(),
+      history: [
+        ...history,
+        QaEntry(
+          questionId: next.id,
+          question: next.text,
+          answer: '使う本人',
+          source: next.source,
+        ),
+      ],
+      viewpoint: DigViewpoint.money,
+    );
+    expect(afterThat.id, 'money_2');
   });
 
   test('未確定の下書きは空欄を許容して点数を採用しない', () {
@@ -251,7 +259,7 @@ void main() {
     expect(fallback.hasFitness, false);
   });
 
-  test('Geminiの2問目は型付きの選択を使い、アプリが質問を組み立てる', () async {
+  test('Geminiの2問目は固定質問の選択肢だけを生成する', () async {
     var calls = 0;
     final backend = GeminiBackend(
       apiKey: 'test-only',
@@ -259,13 +267,11 @@ void main() {
         calls++;
         final body = jsonDecode(request.body);
         expect(body['generationConfig']['responseJsonSchema']['required'], [
-          'choice',
+          'choices',
         ]);
-        expect(
-          body['generationConfig']['responseJsonSchema']['properties']['choice']['enum'],
-          contains('findInformation:1'),
-        );
+        // 選択肢はメモと1問目の回答を見て作る（リクエストに両方が入る）。
         expect(request.body, contains(_answer.answer));
+        expect(request.body, contains('ターゲットは？'));
         return http.Response.bytes(
           utf8.encode(
             jsonEncode({
@@ -274,7 +280,13 @@ void main() {
                   'content': {
                     'parts': [
                       {
-                        'text': jsonEncode({'choice': 'findInformation:1'}),
+                        'text': jsonEncode({
+                          'choices': [
+                            '返品期限を忘れがちな通販ユーザー（推奨）',
+                            'レシートを捨てられない人',
+                            '家族の買い物を任される人',
+                          ],
+                        }),
                       },
                     ],
                   },
@@ -292,7 +304,8 @@ void main() {
       firstDig: const FirstDigContext(firstAnswer: _answer),
     );
     expect(calls, 1);
-    expect(question.axis, 'test');
-    expect(question.text, contains(_answer.answer));
+    expect(question.id, 'who');
+    expect(question.text, 'ターゲットは？');
+    expect(question.choices.first, endsWith('（推奨）'));
   });
 }

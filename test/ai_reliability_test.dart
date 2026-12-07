@@ -269,7 +269,10 @@ void main() {
 
     await http.runWithClient(() async {
       final idea = _idea();
-      final question = await backend.nextQuestion(idea: idea, history: const []);
+      final question = await backend.nextQuestion(
+        idea: idea,
+        history: const [],
+      );
       expect(question.source, AnswerSource.local);
       final memo = await backend.summarize(
         idea: idea,
@@ -279,7 +282,10 @@ void main() {
       expect(memo.source, AnswerSource.local);
       idea.memos.add(memo);
       expect(await backend.nameCandidates(idea: idea), hasLength(3));
-      expect((await backend.draftConcept(idea: idea)).source, AnswerSource.local);
+      expect(
+        (await backend.draftConcept(idea: idea)).source,
+        AnswerSource.local,
+      );
     }, () => client);
 
     expect(requests, 0);
@@ -383,7 +389,7 @@ void main() {
     ]);
   });
 
-  testWidgets('5問回答済みの再開は6問目を出さず、本人の確認後に保存する', (tester) async {
+  testWidgets('5問回答済みの再開はチェックポイントになり、本人が選んで初めてまとめる', (tester) async {
     final ai = ResilientBackend(null);
     final store = _ScreenStore(ai);
     await store.load();
@@ -405,9 +411,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('企画メモを確認'), findsOneWidget);
+    // v0.6.7: 再開直後は自動でまとめず、チェックポイントで本人の選択を待つ。
+    expect(find.text('企画メモを確認'), findsNothing);
+    expect(find.text('ここまでをまとめる'), findsOneWidget);
     expect(idea.memos, isEmpty);
     expect(idea.sessions.single.finished, isFalse);
+    await tester.tap(find.text('ここまでをまとめる'));
+    await tester.pumpAndSettle();
+    expect(find.text('企画メモを確認'), findsOneWidget);
     final confirm = find.text('企画メモを保存');
     await tester.ensureVisible(confirm);
     await tester.tap(confirm);

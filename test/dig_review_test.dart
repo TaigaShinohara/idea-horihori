@@ -81,7 +81,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('1問で確認に進み、編集と元メモを保存して再開できる', (tester) async {
+  testWidgets('3問で確認に進み、編集と元メモを保存して再開できる', (tester) async {
     final preferences = _FailingPreferences();
     SharedPreferencesStorePlatform.instance = preferences;
     final store = _OfflineStore();
@@ -107,6 +107,12 @@ void main() {
     );
     await tapText(tester, '開く');
     await tester.enterText(find.byType(TextField), '店頭で期限を知っていたが忘れた。');
+    await tapText(tester, '答える');
+    // v0.6.7: まとめられるのは最低3問から。2問目・3問目に答えると
+    // チェックポイント（もう1問／まとめる）になる。
+    await tester.enterText(find.byType(TextField), '探し物が見つからず困る');
+    await tapText(tester, '答える');
+    await tester.enterText(find.byType(TextField), '期限が近い順に並ぶと助かる');
     await tapText(tester, '答える');
     expect(find.text('もう1問'), findsOneWidget);
     expect(idea.resumableSession!.pendingQuestion, isNull);
@@ -163,13 +169,23 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final original = idea.resumableSession!.pendingQuestion!.text;
+    final original = idea.resumableSession!.pendingQuestion!;
     await tapText(tester, '別の質問');
-    expect(idea.resumableSession!.pendingQuestion!.text, isNot(original));
+    // v0.6.7: 固定質問は「別の質問」でも文面は同じで、選択肢だけ変わる。
+    expect(idea.resumableSession!.pendingQuestion!.text, original.text);
+    expect(
+      idea.resumableSession!.pendingQuestion!.choices,
+      isNot(original.choices),
+    );
     expect(idea.resumableSession!.answers, isEmpty);
     expect(find.text('別の質問'), findsNothing);
     await tapText(tester, 'まだ分からない');
     expect(idea.resumableSession!.answers.single.undecided, isTrue);
+    // 最低3問までは自動で次へ進む。
+    await tester.enterText(find.byType(TextField), '会議の後で困る');
+    await tapText(tester, '答える');
+    await tester.enterText(find.byType(TextField), '次にすることを思い出せない');
+    await tapText(tester, '答える');
     await tapText(tester, 'ここまでをまとめる');
     final draft = idea.resumableSession!.reviewDraft;
     await tapText(tester, '質問に戻る');
@@ -182,11 +198,8 @@ void main() {
     await tester.enterText(find.byType(TextField), '会議の後、次にすることを思い出せない');
     await tapText(tester, '答える');
     await tapText(tester, 'もう1問');
-    expect(idea.resumableSession!.pendingQuestion!.axis, isNotNull);
-    expect(
-      idea.resumableSession!.answers.single.axis,
-      isNot(idea.resumableSession!.pendingQuestion!.axis),
-    );
+    expect(idea.resumableSession!.answers, hasLength(3));
+    expect(idea.resumableSession!.pendingQuestion, isNotNull);
   });
 
   testWidgets('回答保存中のバックグラウンド移行後も選択を表示し、下書きの保存だけ再試行する', (tester) async {
@@ -201,7 +214,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // 1〜2問目はそのまま答え、3問目の保存中にバックグラウンドへ移す。
     await tester.enterText(find.byType(TextField), '買い物から帰ったとき');
+    await tester.pump();
+    await tester.tap(find.text('答える'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '帰ってすぐ困る');
+    await tester.pump();
+    await tester.tap(find.text('答える'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '期限を忘れてしまう');
     await tester.pump();
     final answerWrite = Completer<bool>();
     preferences.nextWrite = answerWrite;
@@ -293,13 +315,18 @@ void main() {
     await store.load();
     final idea = await store.addIdea('中断のテスト', '端末内で使う');
     await tester.pumpWidget(
-      MaterialApp(home: DigScreen(store: store, idea: idea)),
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '買い物から帰ったとき');
-    await tester.pump();
-    await tester.tap(find.text('答える'));
-    await tester.pumpAndSettle();
+    // v0.6.7: 最低3問答えてからチェックポイントでまとめる。
+    for (final text in ['買い物から帰ったとき', '帰ってすぐ困る', '期限を忘れてしまう']) {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump();
+      await tester.tap(find.text('答える'));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('ここまでをまとめる'));
     await tester.pump();
     expect(store.ai.gates, isNotEmpty);
@@ -329,13 +356,18 @@ void main() {
     await store.load();
     final idea = await store.addIdea('中断のテスト', '端末内で使う');
     await tester.pumpWidget(
-      MaterialApp(home: DigScreen(store: store, idea: idea)),
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '買い物から帰ったとき');
-    await tester.pump();
-    await tester.tap(find.text('答える'));
-    await tester.pumpAndSettle();
+    // v0.6.7: 最低3問答えてからチェックポイントでまとめる。
+    for (final text in ['買い物から帰ったとき', '帰ってすぐ困る', '期限を忘れてしまう']) {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump();
+      await tester.tap(find.text('答える'));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('ここまでをまとめる'));
     await tester.pump();
     expect(store.ai.gates, isNotEmpty);
@@ -362,13 +394,18 @@ void main() {
     await store.load();
     final idea = await store.addIdea('定型のテスト', '端末内で使う');
     await tester.pumpWidget(
-      MaterialApp(home: DigScreen(store: store, idea: idea)),
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '買い物から帰ったとき');
-    await tester.pump();
-    await tester.tap(find.text('答える'));
-    await tester.pumpAndSettle();
+    // v0.6.7: 最低3問答えてからチェックポイントでまとめる。
+    for (final text in ['買い物から帰ったとき', '帰ってすぐ困る', '期限を忘れてしまう']) {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump();
+      await tester.tap(find.text('答える'));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('ここまでをまとめる'));
     await tester.pump();
     expect(store.ai.gates, hasLength(1));

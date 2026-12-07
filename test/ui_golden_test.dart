@@ -163,7 +163,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('0 / 5問'), findsOneWidget);
+      expect(find.text('具体化率 0%'), findsOneWidget);
       expect(find.text('答える'), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),

@@ -8,17 +8,59 @@ import 'review_draft_grounding.dart';
 /// 組み込み定型質問セット（5問＝1セッション分）。
 /// 質問IDはメモ型の各欄に対応する。
 class FallbackQuestions {
+  /// v0.6.7: 毎回必ず聞く固定質問（本人の指定）。
+  /// 質問文は固定し、選択肢だけを AI がメモと回答に即して作る。
+  /// AI が使えないときはここの定型選択肢を使う（根拠がないので推奨は付けない）。
+  static const DigQuestion experienceQuestion = DigQuestion(
+    id: 'why',
+    axis: 'why',
+    text: '目指す体験は？',
+    choices: ['困ったときにすぐ助かる', '続けていて楽しい', '自分の成長を感じられる'],
+  );
+  static const DigQuestion targetQuestion = DigQuestion(
+    id: 'who',
+    axis: 'who',
+    text: 'ターゲットは？',
+    choices: ['自分と同じことで困っている人', 'その分野をこれから始める人', '忙しくて時間がない人'],
+  );
+
+  /// 「別の質問」で固定質問を出し直すときの予備の選択肢。
+  static const List<String> experienceAltChoices = [
+    '面倒が消えて楽になる',
+    '新しい発見や驚きがある',
+    '誰かと一緒に楽しめる',
+  ];
+  static const List<String> targetAltChoices = [
+    '趣味をもっと楽しみたい人',
+    '仕事で成果を出したい人',
+    '家族や身近な人',
+  ];
+
+  /// 初回セッションの何問目かを [context] から決め、固定質問を返す。
+  /// 1問目＝目指す体験、2問目＝ターゲット。除外指定（別の質問）が
+  /// 同じ固定質問なら、選択肢だけを予備セットへ差し替える。
+  static DigQuestion fixedOpening(FirstDigContext context) {
+    final base = context.firstAnswer == null
+        ? experienceQuestion
+        : targetQuestion;
+    if (context.excludedQuestion?.id != base.id) return base;
+    final alt = base.id == experienceQuestion.id
+        ? experienceAltChoices
+        : targetAltChoices;
+    if (alt.toSet().containsAll(context.excludedQuestion!.choices)) {
+      return base;
+    }
+    return DigQuestion(
+      id: base.id,
+      text: base.text,
+      choices: alt,
+      axis: base.axis,
+    );
+  }
+
   static const List<DigQuestion> questions = [
-    DigQuestion(
-      id: 'who',
-      text: '誰のためのアプリ？',
-      choices: ['自分みたいな個人', '特定の仕事・趣味の人', 'まだ決めない、広くみんな'],
-    ),
-    DigQuestion(
-      id: 'why',
-      text: 'その人が一番困っているのは？',
-      choices: ['面倒で手間がかかる', '時間がかかる', '忘れる・続かない'],
-    ),
+    experienceQuestion,
+    targetQuestion,
     DigQuestion(
       id: 'what',
       text: 'アプリの形はどれが近い？',
@@ -36,48 +78,15 @@ class FallbackQuestions {
     ),
   ];
 
-  static final _firstScene = OpeningFocus.scene.toQuestion();
-  static final _firstObstacle = OpeningFocus.obstacle.toQuestion();
-  static final _firstTest = OpeningFocus.test.toQuestion();
-  static final _firstAudience = OpeningFocus.audience.toQuestion();
-
+  /// v0.6.7: 初回の2問は固定質問（目指す体験／ターゲット）に統一した。
+  /// 旧来の観点分類（OpeningFocus 等）は、過去セッションの保存データの
+  /// 解釈のために first_dig.dart 側に残してある。
   static DigQuestion firstDig(
     FirstDigContext context,
     DigStyle style,
     DigViewpoint viewpoint,
   ) {
-    final initial = switch (context.firstAnswer) {
-      null => _firstScene,
-      QaEntry(axis: 'test') => _firstObstacle,
-      _ => _firstTest,
-    };
-    final focused = viewpointQuestions[viewpoint] ?? const [];
-    final axes = switch (viewpoint) {
-      DigViewpoint.none => const <String>[],
-      DigViewpoint.money => const ['audience', 'approach', 'test'],
-      DigViewpoint.tech => const ['obstacle', 'test', 'approach'],
-      DigViewpoint.user => const ['scene', 'approach', 'obstacle'],
-    };
-    for (final candidate in {
-      for (var index = 0; index < focused.length; index++)
-        DigQuestion(
-          id: focused[index].id,
-          axis: axes[index],
-          text: focused[index].text,
-          choices: focused[index].choices,
-        ),
-      initial,
-      _firstObstacle,
-      _firstAudience,
-    }) {
-      if (candidate.axis == context.firstAnswer?.axis ||
-          candidate.axis == context.excludedQuestion?.axis) {
-        continue;
-      }
-      final question = styled(candidate, style);
-      if (context.acceptsQuestion(question.text)) return question;
-    }
-    return context.excludedQuestion ?? styled(initial, style);
+    return styled(fixedOpening(context), style);
   }
 
   /// 回答済み件数の次に出す質問。全部答えたら null。
@@ -182,7 +191,7 @@ class FallbackQuestions {
   /// boss のときだけ各質問の前置きを詰める調子に差し替える。
   static const Map<String, String> _bossPrefixes = {
     'who': '対象をはっきりさせよう。',
-    'why': '甘くないか、確認する。',
+    'why': '体験の芯を決めよう。',
     'what': '形を決めよう。',
     'how': '実現方法を詰めよう。',
     'next': '次の一手を決めよう。',

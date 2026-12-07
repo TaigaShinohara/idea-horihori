@@ -526,10 +526,13 @@ void main() {
     await tester.pumpWidget(_host(() => DigScreen(store: store, idea: idea)));
     await tester.tap(find.text('open'));
     await _settle(tester);
-    await tester.enterText(find.byType(TextField), '回答');
-    await tester.pump();
-    await tester.tap(find.text('答える'));
-    await _settle(tester);
+    // v0.6.7: 最低3問答えてからチェックポイントでまとめる。
+    for (var i = 0; i < 3; i++) {
+      await tester.enterText(find.byType(TextField), '回答$i');
+      await tester.pump();
+      await tester.tap(find.text('答える'));
+      await _settle(tester);
+    }
     await tester.tap(find.text('ここまでをまとめる'));
     await _settle(tester);
     expect(find.byType(MemoReviewPane), findsOneWidget);
