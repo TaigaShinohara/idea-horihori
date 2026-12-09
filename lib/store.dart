@@ -735,17 +735,15 @@ class IdeaStore extends ChangeNotifier {
         draft.memo.input?.answerCount != session.answers.length) {
       throw const StoreFailure('深掘りの記録が更新されました。');
     }
-    final memo = withSavedFitness(
-      draft.memo.copyWith(
-        what: edited.what.trim(),
-        who: edited.who.trim(),
-        why: edited.why.trim(),
-        how: edited.how.trim(),
-        nextStep: edited.nextStep.trim(),
-        openQuestions: edited.openQuestions?.trim() ?? '',
-        createdAt: _now(),
-        version: idea.memos.length + 1,
-      ),
+    final memo = draft.memo.copyWith(
+      what: edited.what.trim(),
+      who: edited.who.trim(),
+      why: edited.why.trim(),
+      how: edited.how.trim(),
+      nextStep: edited.nextStep.trim(),
+      openQuestions: edited.openQuestions?.trim() ?? '',
+      createdAt: _now(),
+      version: idea.memos.length + 1,
     );
     if (!memo.canConfirm(idea)) {
       throw const StoreFailure('保存する内容を入力してください。');

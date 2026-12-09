@@ -287,8 +287,20 @@ class PlanMemo {
     catchCopy: catchCopy ?? this.catchCopy,
   );
 
-  /// 体力測定が1つでも入っているか。
-  bool get hasFitness => ease != null || spark != null;
+  /// 中身の入った欄の名前（何を作る／誰に／なぜ／どうやって／次の一歩の順）。
+  /// 「まだ掘れていない」などの穴埋め文と、既定の次の一歩は数えない。
+  List<String> get filledFieldLabels => [
+    if (_isFilled(what)) '何を作る',
+    if (_isFilled(who)) '誰に',
+    if (_isFilled(why)) 'なぜ',
+    if (_isFilled(how)) 'どうやって',
+    if (_isFilled(nextStep)) '次の一歩',
+  ];
+
+  static bool _isFilled(String value) {
+    final text = value.trim();
+    return text.isNotEmpty && text != '（まだ掘れていない）' && text != '続きを深掘りする';
+  }
 
   bool get hasConfirmedDetails =>
       [what, who, why, how].any((field) => field.trim().isNotEmpty);
@@ -353,25 +365,6 @@ class PlanMemo {
   }
 }
 
-/// 保存したメモに、欄の埋まり方から作りやすさとワクワク度を付ける。
-/// 決まった欄も次に試すことも空なら、点数は付けない。
-PlanMemo withSavedFitness(PlanMemo memo) {
-  final hasPath = memo.hasConfirmedDetails || memo.nextStep.trim().isNotEmpty;
-  if (!hasPath) return memo;
-  final buildSlots = [
-    memo.what,
-    memo.how,
-    memo.nextStep,
-  ].where((value) => value.trim().isNotEmpty).length;
-  final ease = (buildSlots == 0 ? 1 : buildSlots).clamp(1, 3);
-  final spark =
-      (1 +
-              (memo.who.trim().isNotEmpty ? 1 : 0) +
-              (memo.why.trim().isNotEmpty ? 1 : 0))
-          .clamp(1, 3);
-  return memo.copyWith(ease: ease, spark: spark);
-}
-
 class MemoDraft {
   final String revision;
   final PlanMemo memo;
@@ -403,16 +396,10 @@ class MemoDraft {
   }
 }
 
-/// 体力測定の値を 1〜3 に収める。範囲外・欠落・型違いは null（表示なし）。
+/// 旧版の体力測定（ease/spark）の値を 1〜3 に収める。今は表示も新規保存もしないが、保存データは壊さず読み書きする。範囲外・欠落・型違いは null（表示なし）。
 int? fitnessValueOrNull(Object? v) {
   if (v is! num || !v.isFinite || v < 1 || v > 3) return null;
   return v == v.toInt() ? v.toInt() : null;
-}
-
-/// 体力測定の3段階ドット表示（例: 2 → 「●●○」）。数字で追い詰めない表示用。
-String fitnessDots(int value) {
-  final v = value.clamp(1, 3);
-  return '●' * v + '○' * (3 - v);
 }
 
 /// 値があるのに型が合わない項目の数。無い項目と null は旧データとして数えない。
@@ -884,10 +871,14 @@ String growthSemanticsLabel(GrowthStage stage, double value) =>
 
 /// 成長バー用の値 0.0–1.0（純ロジック）。％表示はしない前提の内部値。
 double growthValueFor(Idea idea) {
-  final confirmed = idea.memos.where((memo) => memo.hasConfirmedDetails).length;
-  if (confirmed > 0) {
-    // 決まったメモが積まれるほど満ちる（3版で満杯）。
-    return 0.7 + 0.3 * (math.min(confirmed, 3) / 3);
+  final filled = idea.memos
+      .where((memo) => memo.hasConfirmedDetails)
+      .map((memo) => memo.filledFieldLabels.length)
+      .fold(0, math.max);
+  if (filled > 0) {
+    // 保存の回数ではなく、企画メモの欄がどれだけ書けたかで満ちる。
+    // 版を重ねても欄が増えなければ伸びず、編集で欄が減っても過去の最大を保つ。
+    return 0.7 + 0.3 * (filled.clamp(1, 5) / 5);
   }
   if (idea.totalAnswers > 0) {
     // 回答5件で芽の上限 0.65。

@@ -246,7 +246,7 @@ void main() {
     expect(memo?.nextStep, 'まず注文メールに期限が書いてあるか確かめる。');
     expect(memo?.openQuestions, '期限が案内される場所は未確認。');
     expect(memo?.what, '');
-    expect(memo?.hasFitness, false);
+    expect(memo?.ease, isNull);
     expect(Prompts.parseMemo(jsonEncode(draft), version: 1), isNull);
     final fallback = LocalMemoBuilder.build(
       title: _idea().title,
@@ -256,7 +256,7 @@ void main() {
     );
     expect(fallback.openQuestions, '');
     expect(fallback.nextStep, '');
-    expect(fallback.hasFitness, false);
+    expect(fallback.ease, isNull);
   });
 
   test('Geminiの2問目は固定質問の選択肢だけを生成する', () async {

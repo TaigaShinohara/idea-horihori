@@ -73,13 +73,6 @@ String buildPlanDocument(Idea idea, {PlanMemo? memo}) {
     buf.writeln('- なぜ: ${memo.why}');
     buf.writeln('- どうやって: ${memo.how}');
     buf.writeln('- 次の一歩: ${memo.nextStep}');
-    if (memo.hasFitness) {
-      final parts = <String>[
-        if (memo.ease != null) '作りやすさ ${fitnessDots(memo.ease!)}',
-        if (memo.spark != null) 'ワクワク度 ${fitnessDots(memo.spark!)}',
-      ];
-      buf.writeln('- 体力測定: ${parts.join(' ／ ')}');
-    }
   }
 
   if (input != null && input.note.isNotEmpty) {

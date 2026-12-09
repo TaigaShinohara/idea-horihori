@@ -141,24 +141,26 @@ void main() {
       memos: [empty],
     );
     expect(idea.stage, GrowthStage.sprout);
-    expect(withSavedFitness(empty).hasFitness, isFalse);
+    expect(empty.filledFieldLabels, isEmpty);
 
-    final saved = withSavedFitness(
-      PlanMemo(
-        what: '形',
-        who: '自分',
-        why: '',
-        how: '手で作る',
-        nextStep: '1画面試す',
-        createdAt: DateTime(2026),
-        version: 1,
-        openQuestions: '',
-      ),
+    final saved = PlanMemo(
+      what: '形',
+      who: '自分',
+      why: '',
+      how: '手で作る',
+      nextStep: '1画面試す',
+      createdAt: DateTime(2026),
+      version: 1,
+      openQuestions: '',
     );
-    expect(saved.ease, 3);
-    expect(saved.spark, 2);
-    expect(saved.copyWith(openQuestions: '未確認').ease, 3);
-    expect(saved.copyWith(openQuestions: '未確認').spark, 2);
+    expect(saved.filledFieldLabels, ['何を作る', '誰に', 'どうやって', '次の一歩']);
+    // 穴埋め文と既定の次の一歩は「書けた欄」に数えない。
+    expect(
+      saved
+          .copyWith(who: '（まだ掘れていない）', nextStep: '続きを深掘りする')
+          .filledFieldLabels,
+      ['何を作る', 'どうやって'],
+    );
   });
 
   test('最初の質問の回答は対応する欄に入り、AIの下書きは言い換えでも欄に残る', () {
@@ -175,7 +177,7 @@ void main() {
       reviewDraft: true,
     );
     expect(local.who, '自分のための記録');
-    expect(local.hasFitness, isTrue);
+    expect(local.filledFieldLabels, contains('誰に'));
 
     const original = QaEntry(
       questionId: 'who',

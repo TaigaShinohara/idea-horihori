@@ -623,6 +623,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.drag(find.byType(ListView), const Offset(0, -200));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('名前候補'));
         await tester.pumpAndSettle();
 
@@ -702,13 +704,20 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('メモ v1'));
         await tester.pumpAndSettle();
-        expect(find.bySemanticsLabel('作りやすさ 3段階中2'), findsOneWidget);
-        expect(find.bySemanticsLabel('ワクワク度 3段階中3'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('書けた欄 何を作る、誰に、なぜ、どうやって、次の一歩'),
+          findsWidgets,
+        );
 
         await tester.dragUntilVisible(
           find.text('名前候補'),
           find.byType(ListView),
           const Offset(0, 100),
+        );
+        await tester.dragUntilVisible(
+          find.text('名前候補'),
+          find.byType(ListView),
+          const Offset(0, -100),
         );
         await tester.tap(find.text('名前候補'));
         await tester.pump();
