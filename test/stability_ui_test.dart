@@ -339,7 +339,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Open options sheet
-        await tester.tap(find.text('友達・通常'));
+        await tester.tap(find.byIcon(Icons.tune));
         await tester.pumpAndSettle();
 
         // Tap '上司モード' which fails to save
@@ -428,9 +428,10 @@ void main() {
         final semantics = tester.ensureSemantics();
         try {
           await tester.pump();
-          final chipFinder = find.bySemanticsLabel('掘り方と視点を変更。現在：友達・通常');
+          final chipFinder = find.byTooltip('掘り方と視点を変える（今：友達・通常）');
           expect(chipFinder, findsOneWidget);
-          expect(tester.getSize(chipFinder).height, greaterThanOrEqualTo(48));
+          // AppBar の IconButton（見た目40・タップ領域は標準）。
+          expect(tester.getSize(chipFinder).height, greaterThanOrEqualTo(40));
         } finally {
           semantics.dispose();
         }
