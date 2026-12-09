@@ -139,7 +139,7 @@ void main() {
       expect(doc, contains('- なぜ: 思いつきが流れてしまうから'));
       expect(doc, contains('- どうやって: AIの質問で深掘りする'));
       expect(doc, contains('- 次の一歩: 試作を作る'));
-      expect(doc, contains('体力測定'));
+      expect(doc, isNot(contains('体力測定')));
       expect(doc, contains('## 元メモ'));
       expect(doc, contains('1行メモから育てたい'));
       expect(doc, contains('Q: 誰に届けたい？ → A: 個人開発者'));
@@ -491,7 +491,7 @@ void main() {
       expect(find.textContaining('taiga@example.com'), findsOneWidget);
     });
 
-    testWidgets('詳細: 未設定ではボタンから未設定が伝わる', (tester) async {
+    testWidgets('詳細: 未設定のビルドでは押しても何も起きないボタンを出さない', (tester) async {
       final service = GoogleWorkspaceService(
         config: const GoogleWorkspaceConfig(),
         gateway: _FakeGateway(),
@@ -506,17 +506,8 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.dragUntilVisible(
-        find.text('Googleドキュメントで開く'),
-        find.byType(ListView),
-        const Offset(0, -100),
-      );
-      await tester.tap(find.text('Googleドキュメントで開く'));
-      await tester.pump();
-      expect(
-        find.text('Google連携は未設定（セットアップ待ち）です。'),
-        findsOneWidget,
-      );
+      expect(find.text('Googleドキュメントで開く'), findsNothing);
+      expect(find.text('指示書', skipOffstage: false), findsOneWidget);
     });
 
     testWidgets('詳細: 送信が成功すると完了ダイアログが出る', (tester) async {

@@ -390,7 +390,7 @@ void main() {
       expect(find.text('深掘りの記録'), findsOneWidget);
     });
 
-    testWidgets('詳細画面: メモありで生成元がヘッダ右端に出て体力測定にSemanticsがある', (tester) async {
+    testWidgets('詳細画面: メモありで生成元がヘッダ右端に出て書けた欄にSemanticsがある', (tester) async {
       final semantics = tester.ensureSemantics();
       try {
         setSurface(tester);
@@ -421,7 +421,7 @@ void main() {
         expect(find.text('端末AI'), findsOneWidget);
         expect(find.textContaining('生成元'), findsNothing);
         expect(
-          find.bySemanticsLabel('作りやすさ 3段階中2、ワクワク度 3段階中3'),
+          find.bySemanticsLabel('書けた欄 何を作る、誰に、なぜ、どうやって、次の一歩'),
           findsOneWidget,
         );
       } finally {

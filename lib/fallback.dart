@@ -261,7 +261,7 @@ class LocalMemoBuilder {
         budget: Prompts.standardBudget,
         note: note,
       ).build(version: version, now: now, selection: selection);
-      return withSavedFitness(grounded);
+      return grounded;
     }
 
     String slot(String id) => slots[id] ?? '';
@@ -273,20 +273,6 @@ class LocalMemoBuilder {
         ? '「$title」— $form'
         : '「$title」— $formアプリ';
 
-    // 体力測定（v0.2 項目4）の簡易ルール。単純で説明可能に保つ:
-    // - 作りやすさ ease: 「形（what）／どうやって（how）／次の一歩（next）」の
-    //   3欄のうち埋まった数（最低1）。作る道筋が見えるほど高い。
-    // - ワクワク度 spark: 1 +「誰に（who）」が埋まれば1 +「なぜ（why）」が
-    //   埋まれば1（最大3）。誰の何を解くかが見えるほど高い。
-    final buildSlots = [
-      'what',
-      'how',
-      'next',
-    ].where((id) => slot(id).isNotEmpty).length;
-    final ease = buildSlots == 0 ? 1 : buildSlots;
-    final spark =
-        1 + (slot('who').isNotEmpty ? 1 : 0) + (slot('why').isNotEmpty ? 1 : 0);
-
     return PlanMemo(
       what: what,
       who: slot('who').isEmpty ? '（まだ掘れていない）' : slot('who'),
@@ -295,8 +281,6 @@ class LocalMemoBuilder {
       nextStep: slot('next').isEmpty ? '続きを深掘りする' : slot('next'),
       createdAt: now ?? DateTime.now(),
       version: version,
-      ease: ease,
-      spark: spark,
     );
   }
 

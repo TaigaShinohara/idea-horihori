@@ -472,6 +472,17 @@ class _DetailScreenState extends State<DetailScreen> {
                             : '深掘りする',
                       ),
                     ),
+                    // 回答が出てきたら、企画メモの前でもコンセプトを決められる。
+                    if (hasAnswers && idea.conceptSet == null)
+                      Align(
+                        alignment: Alignment.center,
+                        child: TextButton.icon(
+                          style: _quietActionStyle(context),
+                          onPressed: _openConcept,
+                          icon: const Icon(Icons.lightbulb_outline, size: 18),
+                          label: const Text('コンセプトを決める'),
+                        ),
+                      ),
                     if (hasAnswers) ...[
                       const SizedBox(height: 20),
                       const Text(
@@ -518,79 +529,57 @@ class _DetailScreenState extends State<DetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    // v0.2 項目5・6: メモがある時だけ出せる書き出し／名前候補。
-                    Row(
+                    // 次の一手は「もっと深掘り」1つ。ほかは静かな文字ボタンの1行に畳む。
+                    const SizedBox(height: 6),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 4,
                       children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _openBrief,
+                        TextButton.icon(
+                          style: _quietActionStyle(context),
+                          onPressed: _openBrief,
+                          icon: const Icon(
+                            Icons.description_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('指示書'),
+                        ),
+                        TextButton.icon(
+                          style: _quietActionStyle(context),
+                          onPressed: () => _showNameCandidates(context),
+                          icon: const Icon(Icons.badge_outlined, size: 18),
+                          label: const Text('名前候補'),
+                        ),
+                        if (idea.conceptSet == null)
+                          TextButton.icon(
+                            style: _quietActionStyle(context),
+                            onPressed: _openConcept,
+                            icon: const Icon(Icons.lightbulb_outline, size: 18),
+                            label: const Text('コンセプトを決める'),
+                          ),
+                        // Google連携が入っていないビルドでは出さない。
+                        if (_google.isConfigured)
+                          TextButton.icon(
+                            style: _quietActionStyle(context),
+                            onPressed: _sendingToDrive
+                                ? null
+                                : () => _sendToDrive(latest),
                             icon: const Icon(
-                              Icons.description_outlined,
+                              Icons.cloud_upload_outlined,
                               size: 18,
                             ),
-                            label: const Text('指示書'),
+                            label: Text(
+                              _sendingToDrive ? '送信中…' : 'Googleドキュメントで開く',
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => _showNameCandidates(context),
-                            icon: const Icon(Icons.badge_outlined, size: 18),
-                            label: const Text('名前候補'),
-                          ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
-                    // v0.5.0: 完成した企画書を Google ドキュメント化する。
-                    if (_google.isConfigured)
-                      OutlinedButton.icon(
-                        onPressed: _sendingToDrive
-                            ? null
-                            : () => _sendToDrive(latest),
-                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                        label: Text(
-                          _sendingToDrive ? '送信中…' : 'Googleドキュメントで開く',
-                        ),
-                      )
-                    else
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: Theme.of(context)
-                              .colorScheme
-                              .onSurfaceVariant,
-                        ),
-                        onPressed: _sendingToDrive
-                            ? null
-                            : () => _sendToDrive(latest),
-                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                        label: Text(
-                          _sendingToDrive ? '送信中…' : 'Googleドキュメントで開く',
-                        ),
-                      ),
-                    const SizedBox(height: 16),
-                    // v0.6.0: コンセプト＋コアピラー。決めると以降の深掘りがぶれない。
                     if (idea.conceptSet != null)
                       _ConceptView(
                         conceptSet: idea.conceptSet!,
                         onEdit: _openConcept,
-                      )
-                    else ...[
-                      OutlinedButton.icon(
-                        onPressed: _openConcept,
-                        icon: const Icon(Icons.lightbulb_outline, size: 18),
-                        label: const Text('コンセプトを決める'),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'コンセプトと柱を3つ決めると、これからの深掘りの質問とまとめがぶれにくくなります。',
-                        style: TextStyle(
-                          fontSize: 12,
-                          height: 1.5,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
                     if (extraSessions.isNotEmpty) ...[
                       const SizedBox(height: 20),
                       const Text(
@@ -635,6 +624,10 @@ class _DetailScreenState extends State<DetailScreen> {
     );
   }
 }
+
+ButtonStyle _quietActionStyle(BuildContext context) => TextButton.styleFrom(
+  foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+);
 
 /// 完了直後の静かな出現アニメーション（kMotionBase フェード。disableAnimationsOf を尊重）。
 class _CelebratedFadeIn extends StatelessWidget {
@@ -833,6 +826,29 @@ class _MemoBody extends StatelessWidget {
   }
 }
 
+/// 企画メモのうち中身が入った欄の名前を並べる1行（例「書けた欄 何を作る・誰に」）。
+/// 点数や空きは示さない。事実だけを静かに添える。
+class _FilledFieldsLine extends StatelessWidget {
+  final PlanMemo memo;
+  final Color color;
+  const _FilledFieldsLine({required this.memo, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = memo.filledFieldLabels;
+    return Semantics(
+      container: true,
+      label: '書けた欄 ${labels.join('、')}',
+      child: ExcludeSemantics(
+        child: Text(
+          '書けた欄  ${labels.join('・')}',
+          style: TextStyle(fontSize: 13, height: 1.5, color: color),
+        ),
+      ),
+    );
+  }
+}
+
 /// 最新メモの表示（読み物ガラスで大きく）。
 class _MemoView extends StatelessWidget {
   final PlanMemo memo;
@@ -843,14 +859,6 @@ class _MemoView extends StatelessWidget {
   Widget build(BuildContext context) {
     final accentText = accentTextColor(context);
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final fitnessVisual = [
-      if (memo.ease != null) '作りやすさ ${fitnessDots(memo.ease!)}',
-      if (memo.spark != null) 'ワクワク度 ${fitnessDots(memo.spark!)}',
-    ].join(' ／ ');
-    final fitnessSemantics = [
-      if (memo.ease != null) '作りやすさ 3段階中${memo.ease!.clamp(1, 3)}',
-      if (memo.spark != null) 'ワクワク度 3段階中${memo.spark!.clamp(1, 3)}',
-    ].join('、');
 
     return ReadingGlass(
       child: Column(
@@ -885,19 +893,10 @@ class _MemoView extends StatelessWidget {
             const SizedBox(height: 8),
             MemoInputView(input: input, idea: idea),
           ],
-          // 体力測定（項目4）: 値がある時だけ、末尾に静かに1行添える。
-          if (memo.hasFitness) ...[
+          // 書けた欄（事実だけを静かに1行。空いた欄は示さない）。
+          if (memo.filledFieldLabels.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Semantics(
-              container: true,
-              label: fitnessSemantics,
-              child: ExcludeSemantics(
-                child: Text(
-                  fitnessVisual,
-                  style: TextStyle(fontSize: 13, color: accentText),
-                ),
-              ),
-            ),
+            _FilledFieldsLine(memo: memo, color: accentText),
           ],
         ],
       ),
@@ -1071,24 +1070,9 @@ class _OldMemoTileState extends State<_OldMemoTile> {
                     const SizedBox(height: 6),
                   ],
                   _MemoBody(memo: widget.memo),
-                  if (widget.memo.hasFitness) ...[
+                  if (widget.memo.filledFieldLabels.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    if (widget.memo.ease case final ease?)
-                      Semantics(
-                        container: true,
-                        label: '作りやすさ 3段階中${ease.clamp(1, 3)}',
-                        child: ExcludeSemantics(
-                          child: Text('作りやすさ ${fitnessDots(ease)}'),
-                        ),
-                      ),
-                    if (widget.memo.spark case final spark?)
-                      Semantics(
-                        container: true,
-                        label: 'ワクワク度 3段階中${spark.clamp(1, 3)}',
-                        child: ExcludeSemantics(
-                          child: Text('ワクワク度 ${fitnessDots(spark)}'),
-                        ),
-                      ),
+                    _FilledFieldsLine(memo: widget.memo, color: muted),
                   ],
                   if (widget.memo.input case final input?) ...[
                     MemoInputView(input: input, idea: widget.idea),

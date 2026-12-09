@@ -158,9 +158,10 @@ void main() {
     expect(find.text('手入力と通知を1件試す'), findsOneWidget);
     await tapText(tester, '企画メモを保存');
     expect(idea.memos.single.nextStep, '手入力と通知を1件試す');
-    expect(idea.memos.single.hasFitness, isTrue);
-    expect(idea.memos.single.ease, inInclusiveRange(1, 3));
-    expect(idea.memos.single.spark, inInclusiveRange(1, 3));
+    // 体力測定（ease/spark）は新しく付けない。書けた欄は中身から数える。
+    expect(idea.memos.single.ease, isNull);
+    expect(idea.memos.single.spark, isNull);
+    expect(idea.memos.single.filledFieldLabels, contains('次の一歩'));
     expect(idea.sessions.single.finished, isTrue);
     expect(idea.sessions.single.reviewDraft, isNull);
   });

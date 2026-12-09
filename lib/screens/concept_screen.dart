@@ -59,8 +59,9 @@ class _ConceptScreenState extends State<ConceptScreen>
     if (existing != null) {
       _fill(existing);
     } else {
-      // 未定義なら開いた直後にAIの下書きを作る（失敗時は定型に倒れる）。
-      unawaited(_generate());
+      // 企画メモができていれば、開いた直後にAIの下書きを作る（失敗時は定型に倒れる）。
+      // メモ前はタイトルしか材料がなく下書きが貧弱になるので、空欄から自分の言葉で書く。
+      if (idea.memos.isNotEmpty) unawaited(_generate());
     }
   }
 
@@ -233,6 +234,17 @@ class _ConceptScreenState extends State<ConceptScreen>
                   '「${idea.title}」の芯を決めます。保存したコンセプトとピラーは、これからの深掘りの質問とまとめに使われます。',
                   style: const TextStyle(fontSize: 14, height: 1.6),
                 ),
+                if (idea.memos.isEmpty && idea.conceptSet == null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '企画メモができる前なので、AIの下書きはありません。例：コンセプト「一人暮らしの夜でも、3分で作れる晩ごはんが決まる」／柱「材料は家にあるものだけ」。あとから直せます。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 if (_loading)
                   FlowingThinking(

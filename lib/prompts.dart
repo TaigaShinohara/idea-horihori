@@ -400,7 +400,6 @@ $descriptions
   }
 
   /// 回答群を企画メモの型に整理させるプロンプト。
-  /// 出力には体力測定（ease/spark、各1〜3）も含める（v0.2 項目4）。
   static String summarize({
     required String title,
     String note = '',
@@ -464,9 +463,8 @@ catch には、この企画の芯を表す魅力的なキャッチコピーを1�
 アプリのアイデア「$titleText」の企画メモを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
 各項目は1〜2文の日本語で、元メモの制約と今回の回答を守り、根拠のない内容は加えず未確認と書いてください。
 $plainWordsLine
-あわせて体力測定として、作りやすさ ease とワクワク度 spark をそれぞれ1〜3の整数で付けてください。
 出力はJSONのみ（コードフェンス禁止）:
-{"what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","nextStep":"次の一歩","ease":2,"spark":3}
+{"what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","nextStep":"次の一歩"}
 ''';
   }
 
@@ -717,8 +715,6 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
       createdAt: now ?? DateTime.now(),
       version: version,
       // 体力測定: 範囲外・欠落は null（表示なし）に倒す。
-      ease: fitnessValueOrNull(j['ease']),
-      spark: fitnessValueOrNull(j['spark']),
     );
   }
 }

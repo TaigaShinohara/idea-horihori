@@ -55,13 +55,6 @@ String buildDevBrief(Idea idea, {PlanMemo? memo}) {
     buf.writeln('- なぜ: ${memo.why}');
     buf.writeln('- どうやって: ${memo.how}');
     buf.writeln('- 次の一歩: ${memo.nextStep}');
-    if (memo.hasFitness) {
-      final parts = <String>[
-        if (memo.ease != null) '作りやすさ ${fitnessDots(memo.ease!)}',
-        if (memo.spark != null) 'ワクワク度 ${fitnessDots(memo.spark!)}',
-      ];
-      buf.writeln('- 体力測定: ${parts.join(' ／ ')}');
-    }
   }
 
   if (input != null && input.note.isNotEmpty) {
@@ -70,8 +63,8 @@ String buildDevBrief(Idea idea, {PlanMemo? memo}) {
     buf.writeln(input.note);
   }
 
-  final answers = input?.answersFor(idea) ??
-      [for (final s in idea.sessions) ...s.answers];
+  final answers =
+      input?.answersFor(idea) ?? [for (final s in idea.sessions) ...s.answers];
   if (answers.isNotEmpty) {
     buf.writeln();
     buf.writeln(input == null ? '## 深掘りQ&Aの要点' : '## この版の質問と回答');

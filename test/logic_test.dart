@@ -46,13 +46,36 @@ void main() {
     test('メモがあれば実（メモ優先）', () {
       final idea = _idea(sessions: [_sessionWith(3)], memos: [_memo(1)]);
       expect(idea.stage, GrowthStage.fruit);
-      expect(idea.growthValue, closeTo(0.8, 0.01));
+      expect(idea.growthValue, closeTo(1.0, 0.01));
     });
-    test('メモが積まれるほど成長値が満ちる', () {
+    test('メモの保存回数では成長値が伸びない', () {
       final one = _idea(memos: [_memo(1)]).growthValue;
       final three = _idea(memos: [_memo(1), _memo(2), _memo(3)]).growthValue;
-      expect(three, greaterThan(one));
-      expect(three, closeTo(1.0, 0.001));
+      expect(three, one);
+    });
+    test('書けた欄が増えるほど成長値が満ちる', () {
+      PlanMemo partial(int v, {String how = '', String next = ''}) => PlanMemo(
+        what: 'w',
+        who: '',
+        why: '',
+        how: how,
+        nextStep: next,
+        createdAt: DateTime(2026, 11, 20),
+        version: v,
+      );
+      final one = _idea(memos: [partial(1)]).growthValue;
+      final three = _idea(
+        memos: [partial(1, how: 'h', next: 'n')],
+      ).growthValue;
+      final five = _idea(memos: [_memo(1)]).growthValue;
+      expect(one, closeTo(0.76, 0.001));
+      expect(three, closeTo(0.88, 0.001));
+      expect(five, closeTo(1.0, 0.001));
+      // 後の版で欄が減っても、過去の最大を保つ。
+      expect(
+        _idea(memos: [_memo(1), partial(2)]).growthValue,
+        closeTo(1.0, 0.001),
+      );
     });
   });
 

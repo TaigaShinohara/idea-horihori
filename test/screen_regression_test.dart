@@ -445,7 +445,7 @@ void main() {
     });
 
     testWidgets('代替の下書きがある失敗でもフォームを出す', (tester) async {
-      final (store, idea) = await _setup();
+      final (store, idea) = await _setup(memo: true);
       store.fake = _FakeBackend()..lastChatGptError = ChatGptFailure.quota;
       await tester.pumpWidget(
         MaterialApp(
@@ -471,10 +471,24 @@ void main() {
     });
   });
 
+  group('企画メモ前のコンセプト', () {
+    testWidgets('AIを呼ばず空欄から書け、例文つきの案内が出る', (tester) async {
+      final (store, idea) = await _setup();
+      store.fake = _FakeBackend();
+      await tester.pumpWidget(
+        MaterialApp(home: ConceptScreen(store: store, idea: idea)),
+      );
+      await _settle(tester);
+      expect(find.textContaining('企画メモができる前'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(_fieldText(tester), '');
+    });
+  });
+
   group('生成中の表示', () {
     testWidgets('動きを減らす設定でも進行表示と読み上げがある', (tester) async {
       final semantics = tester.ensureSemantics();
-      final (store, idea) = await _setup();
+      final (store, idea) = await _setup(memo: true);
       store.fake = _FakeBackend()..gate = Completer<void>();
       await tester.pumpWidget(
         MaterialApp(

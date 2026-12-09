@@ -77,7 +77,6 @@ void main() {
       expect(session.answers.single.contrarian, isFalse);
       expect(idea.memos.single.ease, isNull);
       expect(idea.memos.single.spark, isNull);
-      expect(idea.memos.single.hasFitness, isFalse);
     });
 
     test('新形式は往復で保持される', () {
@@ -367,22 +366,17 @@ void main() {
   });
 
   group('項目4 体力測定', () {
-    test('AI応答の ease/spark を取り込む（範囲外・欠落は null）', () {
+    test('AI応答に ease/spark があっても取り込まない', () {
       final m = Prompts.parseMemo(
         '{"what":"W","who":"U","why":"Y","how":"H","nextStep":"N","ease":2,"spark":3}',
         version: 1,
       );
-      expect(m!.ease, 2);
-      expect(m.spark, 3);
-      final bad = Prompts.parseMemo(
-        '{"what":"W","who":"U","why":"Y","how":"H","nextStep":"N","ease":9}',
-        version: 1,
-      );
-      expect(bad!.ease, isNull);
-      expect(bad.spark, isNull);
+      expect(m!.ease, isNull);
+      expect(m.spark, isNull);
+      expect(m.filledFieldLabels, hasLength(5));
     });
 
-    test('ローカル整形でも値が入る（全欄埋まれば ease3/spark3）', () {
+    test('ローカル整形は体力測定を付けず、書けた欄は中身から数える', () {
       final answers = FallbackQuestions.questions
           .map(
             (q) => QaEntry(
@@ -397,21 +391,19 @@ void main() {
         answers: answers,
         version: 1,
       );
-      expect(memo.ease, 3);
-      expect(memo.spark, 3);
-      final empty = LocalMemoBuilder.build(
-        title: 'x',
-        answers: const [],
-        version: 1,
-      );
-      expect(empty.ease, 1);
-      expect(empty.spark, 1);
+      expect(memo.ease, isNull);
+      expect(memo.spark, isNull);
+      expect(memo.filledFieldLabels, hasLength(5));
     });
 
-    test('ドット表示は3段階', () {
-      expect(fitnessDots(1), '●○○');
-      expect(fitnessDots(2), '●●○');
-      expect(fitnessDots(3), '●●●');
+    test('旧版の ease/spark は読み書きで壊さない', () {
+      final memo = PlanMemo.fromJson({
+        'what': 'x',
+        'ease': 2,
+        'spark': 3,
+      });
+      expect(memo.ease, 2);
+      expect(PlanMemo.fromJson(memo.toJson()).spark, 3);
     });
   });
 
@@ -431,8 +423,7 @@ void main() {
       expect(brief, contains('服選びに迷う'));
       expect(brief, contains('通知で知らせる'));
       expect(brief, contains('自分で試す'));
-      expect(brief, contains('作りやすさ ●●○'));
-      expect(brief, contains('ワクワク度 ●●●'));
+      expect(brief, isNot(contains('作りやすさ')));
       expect(brief, contains('Q: 誰の？ → A: 朝忙しい人'));
       expect(brief, contains('この企画でアプリを作ってください'));
     });
