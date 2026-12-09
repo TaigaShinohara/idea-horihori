@@ -293,7 +293,7 @@ void main() {
       expect(store.ideas, isEmpty);
     });
 
-    testWidgets('設定の必須開示2要素が常時表示され、キー保存時に同意スイッチ案内が出る', (tester) async {
+    testWidgets('設定の必須開示2要素は同意スイッチと同じ展開内に出て、キー保存時に同意スイッチ案内が出る', (tester) async {
       setSurface(tester);
       final store = await loadedStore();
       store.updateOnDeviceStatusCache(
@@ -306,6 +306,11 @@ void main() {
         ),
       );
       await tester.pump();
+
+      // 初回利用者にはクラウドAIが畳まれ、開示は開いたときだけ出る。
+      expect(find.textContaining('送信内容：'), findsNothing);
+      await tester.tap(find.text('クラウドAI（Gemini API）'));
+      await tester.pumpAndSettle();
 
       expect(find.textContaining('送信内容：'), findsOneWidget);
       expect(find.textContaining('注意点：'), findsOneWidget);

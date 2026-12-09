@@ -389,6 +389,9 @@ void main() {
     // v0.6.6: 開示の詳細は常時表示から「送信内容の詳細」を開いたときの表示へ
     // 移した（R-04 の下限2要素は常時表示のまま）。中身を省いていないことは
     // 開いた状態で従来どおり担保する。
+    await tester.tap(find.text('クラウドAI（Gemini API）'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('送信内容の詳細'));
     await tester.tap(find.text('送信内容の詳細'));
     await tester.pumpAndSettle();
     final gemini =

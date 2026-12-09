@@ -209,6 +209,8 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('クラウドAI（Gemini API）'));
+      await tester.pumpAndSettle();
 
       await tester.dragUntilVisible(
         find.text('保存する'),
@@ -237,6 +239,8 @@ void main() {
       await store.load();
 
       await tester.pumpWidget(MaterialApp(home: SettingsScreen(store: store)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('クラウドAI（Gemini API）'));
       await tester.pumpAndSettle();
 
       await tester.dragUntilVisible(
