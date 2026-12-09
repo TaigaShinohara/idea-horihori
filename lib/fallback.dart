@@ -210,6 +210,126 @@ class FallbackQuestions {
       isContrarian: q.isContrarian,
     );
   }
+
+  // ---- 定型経路の個別化（アイデアごとに質問・選択肢へ中身を反映する） ----
+
+  static const List<String> _defaultFormChoices = [
+    'サッと記録する',
+    '毎日開く相棒',
+    '作る・編集する道具',
+  ];
+
+  // 先に当たった系統を使う（順序は固定）。末尾は「アプリ」へ自然に続く形にする。
+  static final List<(RegExp, List<String>)> _formThemes = [
+    (
+      RegExp(r'作る|作った|編集|デザイン|写真|音楽|絵|描|文章|動画|創作|イラスト'),
+      ['作って編集できる', '作品を並べて眺められる', '誰かと一緒に作れる'],
+    ),
+    (
+      RegExp(r'探|おすすめ|レシピ|旅|お店|選ぶ|選び|比べ|候補'),
+      ['候補を絞り込める', 'おすすめを教えてくれる', '比べて選べる'],
+    ),
+    (
+      RegExp(r'習慣|続け|毎日|運動|筋トレ|ダイエット|睡眠|勉強|学習|練習'),
+      ['毎日ひらいて続けられる', '進み具合が見える', '少しずつ練習できる'],
+    ),
+    (
+      RegExp(r'記録|メモ|日記|ログ|管理|家計|在庫|買い物'),
+      ['サッと記録して見返せる', '整理して管理できる', '集めたものを眺められる'],
+    ),
+  ];
+
+  /// 本人の言葉（タイトル・元メモ・自由入力の回答）だけから題材を読む。
+  /// 選択肢チップの文面は定型なので、題材の判定には使わない。
+  static List<String> formChoicesFor({
+    required String title,
+    String note = '',
+    List<QaEntry> history = const [],
+  }) {
+    final source = [
+      title,
+      note,
+      for (final a in history)
+        if (a.substantiveAnswer.isNotEmpty &&
+            !(a.choices?.contains(a.answer) ?? false))
+          a.answer,
+    ].join('\n');
+    for (final (pattern, choices) in _formThemes) {
+      if (pattern.hasMatch(source)) return choices;
+    }
+    return _defaultFormChoices;
+  }
+
+  /// 最初の一歩の選択肢。アイデアの題名を入れ、急かす語は使わない。
+  static List<String> nextChoicesFor(String title) {
+    final t = _clip(title, 12, ellipsis: true) ?? 'このアイデア';
+    return ['「$t」を、まず自分で使ってみる', '「$t」のことを知り合いに話してみる', '「$t」に近いアプリを調べてみる'];
+  }
+
+  /// 引用に使える短い文字列にする。切ると意味が変わりそうなら null（引用しない）。
+  static String? _clip(String raw, int max, {bool ellipsis = false}) {
+    var text = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    text = text.replaceAll('「', '『').replaceAll('」', '』');
+    if (!ellipsis) {
+      final stop = text.indexOf(RegExp(r'[、。！？!?]'));
+      if (stop > 0) text = text.substring(0, stop);
+    }
+    if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text)) return null;
+    final runes = text.runes.toList();
+    if (runes.length <= max) return text;
+    if (!ellipsis) return null;
+    return '${String.fromCharCodes(runes.take(max))}…';
+  }
+
+  /// 質問の前に置く1行。題名と、直前の本人の回答を1つだけ引用する。
+  static String contextLine(String title, List<QaEntry> history) {
+    final t = _clip(title, 16, ellipsis: true);
+    String? last;
+    for (var i = history.length - 1; i >= 0; i--) {
+      if (history[i].substantiveAnswer.isEmpty) continue;
+      last = _clip(history[i].substantiveAnswer, 20);
+      break;
+    }
+    if (t == null) return last == null ? '' : '「$last」を思い浮かべながら';
+    return last == null ? '「$t」について' : '「$t」と「$last」のことを考えながら';
+  }
+
+  /// 定型経路で出す質問を、アイデアの中身に合わせて個別化する。
+  /// 質問本文とIDは保ち、本文の前に引用の1行を足す。
+  static DigQuestion personalized(
+    DigQuestion q, {
+    required String title,
+    String note = '',
+    required List<QaEntry> history,
+    required DigStyle style,
+  }) {
+    var base = q;
+    if (q.id == 'what') {
+      base = DigQuestion(
+        id: q.id,
+        text: q.text,
+        choices: formChoicesFor(title: title, note: note, history: history),
+        axis: q.axis,
+      );
+    } else if (q.id == 'next') {
+      base = DigQuestion(
+        id: q.id,
+        text: q.text,
+        choices: nextChoicesFor(title),
+        axis: q.axis,
+      );
+    }
+    final styledQ = styled(base, style);
+    final lead = contextLine(title, history);
+    if (lead.isEmpty) return styledQ;
+    return DigQuestion(
+      id: styledQ.id,
+      text: '$lead\n${styledQ.text}',
+      choices: styledQ.choices,
+      axis: styledQ.axis,
+      isContrarian: styledQ.isContrarian,
+    );
+  }
 }
 
 /// 回答群から企画メモの型をローカルで整形する（AIなし版）。
@@ -290,8 +410,12 @@ class LocalMemoBuilder {
     if (entry.source != null && entry.source != AnswerSource.local) {
       return false;
     }
-    return entry.question == question.text ||
-        entry.question ==
-            FallbackQuestions.styled(question, DigStyle.boss).text;
+    final plain = question.text;
+    final boss = FallbackQuestions.styled(question, DigStyle.boss).text;
+    if (entry.question == plain || entry.question == boss) return true;
+    // 引用の1行を前に足した個別化質問（本文は定型のまま）。
+    return entry.question.contains('\n') &&
+        (entry.question.endsWith('\n$plain') ||
+            entry.question.endsWith('\n$boss'));
   }
 }

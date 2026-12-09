@@ -471,6 +471,13 @@ class LocalBackend implements GuidedDigBackend {
     if (firstDig != null) {
       return FallbackQuestions.firstDig(firstDig, style, viewpoint);
     }
+    DigQuestion personalize(DigQuestion q) => FallbackQuestions.personalized(
+      q,
+      title: idea.title,
+      note: idea.note,
+      history: history,
+      style: style,
+    );
     final priorRound = hasCompletedPriorRound(idea);
     final allAskedIds = <String>{
       for (final s in idea.sessions)
@@ -480,10 +487,7 @@ class LocalBackend implements GuidedDigBackend {
 
     // R-01: 定型モード1周目は基本5スロット完走を優先し、逆張りは2周目以降に発火する。
     if (priorRound && contrarianDue && !history.any((a) => a.contrarian)) {
-      return FallbackQuestions.styled(
-        FallbackQuestions.contrarianQuestion,
-        style,
-      );
+      return personalize(FallbackQuestions.contrarianQuestion);
     }
 
     // R-03: 視点が明示選択されている場合、その視点の未出題質問を出題する。
@@ -491,7 +495,7 @@ class LocalBackend implements GuidedDigBackend {
       final pool = FallbackQuestions.viewpointQuestions[viewpoint] ?? const [];
       for (final q in pool) {
         if (!allAskedIds.contains(q.id)) {
-          return FallbackQuestions.styled(q, style);
+          return personalize(q);
         }
       }
     }
@@ -502,7 +506,7 @@ class LocalBackend implements GuidedDigBackend {
         : history.map((a) => a.questionId).toSet();
     for (final q in FallbackQuestions.questions) {
       if (!basicAskedIds.contains(q.id)) {
-        return FallbackQuestions.styled(q, style);
+        return personalize(q);
       }
     }
 
@@ -510,7 +514,7 @@ class LocalBackend implements GuidedDigBackend {
     if (priorRound) {
       for (final q in FallbackQuestions.deepeningQuestions) {
         if (!allAskedIds.contains(q.id)) {
-          return FallbackQuestions.styled(q, style);
+          return personalize(q);
         }
       }
     }
