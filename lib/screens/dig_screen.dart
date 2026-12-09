@@ -54,6 +54,11 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   bool _returnedFromSettings = false;
   bool _guidePrompted = false;
   bool _changingQuestion = false;
+
+  /// 「定型で続ける」を押したら、この深掘りの間は定型のまま進める。
+  /// 押すたびに次の質問でまたAIを待たせないため。「AIで聞き直す」が
+  /// 成功したらAIへ戻す。
+  bool _templateMode = false;
   int _request = 0;
   AiPhase? _phase;
 
@@ -246,6 +251,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadQuestion({bool templateOnly = false}) async {
+    templateOnly = templateOnly || _templateMode;
     if (_session.pendingQuestion case final question?) {
       setState(() {
         _question = question;
@@ -383,6 +389,9 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       _session.pendingQuestion = generated;
       _session.contrarianAsked = previousContrarian || generated.isContrarian;
       if (different) _session.replacedPositions.add(position);
+      if (!different && generated.source != AnswerSource.local) {
+        _templateMode = false;
+      }
       setState(() {
         _saving = true;
         _loading = false;
@@ -532,6 +541,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     if (!canSummarizeSession(_session) || _saving || _leaving || _reviewing) {
       return;
     }
+    templateOnly = templateOnly || _templateMode;
     final request = ++_request;
     final earlierDraft = _session.reviewDraft;
     final cachedDraft = earlierDraft ?? _unsavedDraft;
@@ -773,6 +783,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   }
 
   void _useTemplate() {
+    _templateMode = true;
     final summary = _summarizing;
     final changingQuestion = _changingQuestion && _loading;
     _stopGeneration();
@@ -1247,10 +1258,14 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 if (!_saving && _phase != null) ...[
+                  _SlowHint(
+                    key: ValueKey(_summarizing),
+                    summarizing: _summarizing,
+                  ),
                   const SizedBox(height: 8),
                   TextButton(
                     onPressed: _useTemplate,
-                    child: const Text('定型で続ける'),
+                    child: Text(_summarizing ? '定型でまとめる' : '定型で続ける'),
                   ),
                 ],
               ],
@@ -1912,6 +1927,53 @@ class _ModeBadge extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// AIの生成が長引いたときに、経過秒数と目安を静かに出す。
+/// 進んでいることが分かり、急ぐなら定型を選べると気づけるようにする。
+class _SlowHint extends StatefulWidget {
+  final bool summarizing;
+  const _SlowHint({super.key, required this.summarizing});
+
+  @override
+  State<_SlowHint> createState() => _SlowHintState();
+}
+
+class _SlowHintState extends State<_SlowHint> {
+  static const _showAfter = 5;
+  late final Timer _timer;
+  int _seconds = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _seconds++);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_seconds < _showAfter) return const SizedBox.shrink();
+    final guide = widget.summarizing ? '20〜30秒ほどかかることがあります' : '少し時間がかかっています';
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        '$_seconds秒経過・$guide',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     );
