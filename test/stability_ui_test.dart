@@ -568,6 +568,41 @@ void main() {
   });
 
   group('DetailScreen stability', () {
+    testWidgets('ワクワク度をタップで付け、同じ星をもう一度押すと外れる', (tester) async {
+      final store = _TestIdeaStore();
+      await store.load();
+      final idea = _sampleIdea(
+        memos: [
+          PlanMemo(
+            what: '何を作る',
+            who: '誰に',
+            why: 'なぜ',
+            how: 'どうやって',
+            nextStep: '次の一歩',
+            createdAt: DateTime(2026, 11, 24),
+            version: 1,
+          ),
+        ],
+      );
+      store.ideas.add(idea);
+
+      await tester.pumpWidget(_wrapApp(DetailScreen(store: store, idea: idea)));
+      await tester.pumpAndSettle();
+      expect(idea.memos.single.excitement, isNull);
+      expect(find.text('ワクワク（任意）'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('excitement-2')));
+      await tester.pumpAndSettle();
+      expect(idea.memos.single.excitement, 2);
+      expect(store.ideas.single.memos.single.excitement, 2);
+      expect(find.text('ワクワク'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('excitement-2')));
+      await tester.pumpAndSettle();
+      expect(idea.memos.single.excitement, isNull);
+      expect(PlanMemo.fromJson(idea.memos.single.toJson()).excitement, isNull);
+    });
+
     testWidgets(
       'DetailScreen handles narrow screen + large textScale without overflow',
       (tester) async {

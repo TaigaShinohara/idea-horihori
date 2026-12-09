@@ -129,6 +129,27 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
+  /// 最新メモに、本人のワクワク度（1〜3、null で外す）を保存する。
+  Future<void> _rateExcitement(PlanMemo memo, int? level) async {
+    final index = idea.memos.indexOf(memo);
+    if (index < 0) return;
+    idea.memos[index] = memo.copyWith(
+      excitement: level,
+      clearExcitement: level == null,
+    );
+    setState(() {});
+    try {
+      await store.updateIdea(idea);
+    } catch (_) {
+      idea.memos[index] = memo;
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('保存できませんでした。もう一度お試しください。')));
+    }
+  }
+
   /// v0.6.0: コンセプト＋コアピラーの定義・編集画面を開く。
   Future<void> _openConcept() async {
     if (_openingConcept ||
@@ -503,7 +524,12 @@ class _DetailScreenState extends State<DetailScreen> {
                     _CelebratedFadeIn(
                       key: ValueKey('memo-$_celebrateCount-${latest.version}'),
                       animate: _celebrateCount > 0,
-                      child: _MemoView(memo: latest, idea: idea),
+                      child: _MemoView(
+                        memo: latest,
+                        idea: idea,
+                        onRateExcitement: (level) =>
+                            _rateExcitement(latest, level),
+                      ),
                     ),
                     const SizedBox(height: 14),
                     // K5: CTAはメモの後へ降格し、トーンも落とす。
@@ -853,7 +879,12 @@ class _FilledFieldsLine extends StatelessWidget {
 class _MemoView extends StatelessWidget {
   final PlanMemo memo;
   final Idea idea;
-  const _MemoView({required this.memo, required this.idea});
+  final ValueChanged<int?> onRateExcitement;
+  const _MemoView({
+    required this.memo,
+    required this.idea,
+    required this.onRateExcitement,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -898,8 +929,56 @@ class _MemoView extends StatelessWidget {
             const SizedBox(height: 14),
             _FilledFieldsLine(memo: memo, color: accentText),
           ],
+          const SizedBox(height: 6),
+          _ExcitementRow(value: memo.excitement, onChanged: onRateExcitement),
         ],
       ),
+    );
+  }
+}
+
+/// 本人がタップで付けるワクワク度（任意・3段階）。同じ星をもう一度押すと外れる。
+/// AIや算出ではなく、本人の実感だけを置く。付けなくても何も促さない。
+class _ExcitementRow extends StatelessWidget {
+  final int? value;
+  final ValueChanged<int?> onChanged;
+  const _ExcitementRow({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = accentTextColor(context);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final current = value ?? 0;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      children: [
+        Text(
+          current == 0 ? 'ワクワク（任意）' : 'ワクワク',
+          style: TextStyle(fontSize: 13, color: muted),
+        ),
+        for (var level = 1; level <= 3; level++)
+          Semantics(
+            button: true,
+            selected: level <= current,
+            label: 'ワクワク度 $levelつ目',
+            hint: current == level ? 'もう一度押すと外れます' : 'タップで3段階中$levelにします',
+            child: ExcludeSemantics(
+              child: IconButton(
+                key: ValueKey('excitement-$level'),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => onChanged(current == level ? null : level),
+                icon: Icon(
+                  level <= current
+                      ? Icons.local_fire_department
+                      : Icons.local_fire_department_outlined,
+                  size: 22,
+                  color: level <= current ? accent : muted,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
