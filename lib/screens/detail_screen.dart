@@ -953,10 +953,9 @@ class _ExcitementRow extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 4,
       children: [
-        Text(
-          current == 0 ? 'ワクワク（任意）' : 'ワクワク',
-          style: TextStyle(fontSize: 13, color: muted),
-        ),
+        // 値の有無で文言を変えると炎の位置がずれ、外すつもりの
+        // タップが別の炎に当たるため、ラベルは常に同じにする。
+        Text('ワクワク', style: TextStyle(fontSize: 13, color: muted)),
         for (var level = 1; level <= 3; level++)
           Semantics(
             button: true,

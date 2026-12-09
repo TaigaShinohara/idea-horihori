@@ -1176,10 +1176,10 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                                     children: [
                                       Text(
                                         '具体化率 ${concretenessLabel(done)}　${done < minAnswersToSummarize
-                                            ? 'あと${minAnswersToSummarize - done}問で企画書にできます'
+                                            ? 'あと${minAnswersToSummarize - done}問で企画メモにできます'
                                             : concretenessPercent(done) >= 100
                                             ? 'この先も深掘りできます'
-                                            : '企画書にできるラインに到達しています'}',
+                                            : '企画メモにできるラインに到達しています'}',
                                         style: TextStyle(
                                           fontSize: 12,
                                           color: muted,

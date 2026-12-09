@@ -589,15 +589,23 @@ void main() {
       await tester.pumpWidget(_wrapApp(DetailScreen(store: store, idea: idea)));
       await tester.pumpAndSettle();
       expect(idea.memos.single.excitement, isNull);
-      expect(find.text('ワクワク（任意）'), findsOneWidget);
+      expect(find.text('ワクワク'), findsOneWidget);
+      final before = tester.getCenter(
+        find.byKey(const ValueKey('excitement-2')),
+      );
 
       await tester.tap(find.byKey(const ValueKey('excitement-2')));
       await tester.pumpAndSettle();
       expect(idea.memos.single.excitement, 2);
       expect(store.ideas.single.memos.single.excitement, 2);
       expect(find.text('ワクワク'), findsOneWidget);
+      // 付けた後も炎の位置は動かない（同じ位置をもう一度押せば外れる）。
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('excitement-2'))),
+        before,
+      );
 
-      await tester.tap(find.byKey(const ValueKey('excitement-2')));
+      await tester.tapAt(before);
       await tester.pumpAndSettle();
       expect(idea.memos.single.excitement, isNull);
       expect(PlanMemo.fromJson(idea.memos.single.toJson()).excitement, isNull);
