@@ -148,6 +148,7 @@ void main() {
       required Idea idea,
       required PlanMemo memo,
       ValueChanged<PlanMemo>? onChanged,
+      bool canSave = true,
     }) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -156,7 +157,7 @@ void main() {
               idea: idea,
               memo: memo,
               busy: false,
-              canSave: true,
+              canSave: canSave,
               onChanged: onChanged ?? (_) {},
               onBlur: () {},
               onSave: () {},
@@ -232,6 +233,29 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '新しいキャッチ');
       expect(changed?.catchCopy, '新しいキャッチ');
+    });
+
+    testWidgets('保存ボタン上の案内は、状態ごとに短い1つだけ出る', (tester) async {
+      final empty = PlanMemo(
+        what: '',
+        who: '',
+        why: '',
+        how: '',
+        nextStep: '',
+        createdAt: DateTime(2026, 12, 7),
+        version: 1,
+      );
+      const cannot = 'どれか1つの欄を書くと保存できます。';
+      const noFruit = 'このまま保存できます。「実」は、欄を書いて保存したときに付きます。';
+      await pumpPane(tester, idea: idea(), memo: empty, canSave: false);
+      expect(find.text(cannot), findsOneWidget);
+      expect(find.text(noFruit), findsNothing);
+      await pumpPane(tester, idea: idea(), memo: empty);
+      expect(find.text(cannot), findsNothing);
+      expect(find.text(noFruit), findsOneWidget);
+      await pumpPane(tester, idea: idea(), memo: memo());
+      expect(find.text(cannot), findsNothing);
+      expect(find.text(noFruit), findsNothing);
     });
   });
 }

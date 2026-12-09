@@ -492,13 +492,13 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
             children: [
               if (!widget.canSave) ...[
                 Text(
-                  '決めたことや次に試すことを書き足すと保存できます。',
+                  'どれか1つの欄を書くと保存できます。',
                   style: TextStyle(fontSize: 13, color: muted),
                 ),
                 const SizedBox(height: 8),
               ] else if (!widget.memo.hasReviewContent) ...[
                 Text(
-                  'まだ決まったことがありません。空欄のまま保存しても、成長は「実」にはなりません。元メモと回答は残ります。',
+                  'このまま保存できます。「実」は、欄を書いて保存したときに付きます。',
                   style: TextStyle(fontSize: 13, color: muted),
                 ),
                 const SizedBox(height: 8),
