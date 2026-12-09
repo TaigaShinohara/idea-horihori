@@ -35,6 +35,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _obscure = true;
   bool _editing = false;
   bool _cleaningLegacyChatGpt = false;
+  // クラウドAIカードの開閉。初回利用者には畳み、設定済み・保存エラー・同意ONなら
+  // 状態が隠れないよう開く。親の子の増減で初期化されないよう State で持つ。
+  late bool _cloudOpen =
+      widget.store.hasRemoteKey ||
+      widget.store.keyStorageError != null ||
+      widget.store.remoteConsent;
 
   bool _checking = false;
   bool _preparingNano = false;
@@ -391,6 +397,33 @@ class _SettingsScreenState extends State<SettingsScreen>
     return '現在：定型モード（設定なしでも使えます）';
   }
 
+  /// 要約の直下に出す「次にすること」。優先順は [_currentAiSummary] と揃える。
+  /// 診断中・設定済みで促す必要がないときは null。
+  String? _nextStepHint() {
+    final status = _diagnosis?.status;
+    if (status == OnDeviceStatus.available) return '設定は不要です。';
+    if (widget.store.chatGpt?.consent == true) return null;
+    if (widget.store.hasRemoteKey && widget.store.remoteConsent) return null;
+    return switch (status) {
+      OnDeviceStatus.needsDownload => '下の「モデルを準備する」で端末AIを使えます。',
+      OnDeviceStatus.checkFailed => '下の「質問を試す」で、端末AIが動くか確かめられます。',
+      OnDeviceStatus.unavailable ||
+      null when !_checking => 'AIなしでも使えます。クラウドAIを設定すると、より自然な質問になります（任意）。',
+      _ => null,
+    };
+  }
+
+  /// クラウドAIカードの見出しに出す状態語（文字で示す）。
+  String get _cloudStatus {
+    if (widget.store.keyStorageError != null) return '保存エラー';
+    final hasKey = widget.store.hasRemoteKey;
+    final consent = widget.store.remoteConsent;
+    if (hasKey && consent) return '端末AIが使えないときに使います';
+    if (hasKey) return 'キー保存済み・送信オフ';
+    if (consent) return '要確認：送信がONでキーがありません';
+    return '任意・未設定';
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -402,10 +435,22 @@ class _SettingsScreenState extends State<SettingsScreen>
     super.dispose();
   }
 
-  Widget _aiSummaryLabel() => Text(
-    _currentAiSummary(),
-    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-  );
+  Widget _aiSummaryBlock(Color muted) {
+    final hint = _nextStepHint();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _currentAiSummary(),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+        ),
+        if (hint != null) ...[
+          const SizedBox(height: 2),
+          Text(hint, style: TextStyle(fontSize: 13, color: muted, height: 1.5)),
+        ],
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -443,15 +488,23 @@ class _SettingsScreenState extends State<SettingsScreen>
                     vertical: 10,
                   ),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.auto_awesome, size: 18, color: accentText),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          Icons.auto_awesome,
+                          size: 18,
+                          color: accentText,
+                        ),
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: widget.store.chatGpt == null
-                            ? _aiSummaryLabel()
+                            ? _aiSummaryBlock(muted)
                             : ListenableBuilder(
                                 listenable: widget.store.chatGpt!,
-                                builder: (_, _) => _aiSummaryLabel(),
+                                builder: (_, _) => _aiSummaryBlock(muted),
                               ),
                       ),
                     ],
@@ -620,147 +673,171 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ],
                 // 2. クラウドAI（キー入力＋取得先1行 → 保存 → クラウド送信スイッチ＋必須開示2要素）
                 GlassCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'クラウドAI（Gemini API）',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _key,
-                        enabled: !apiBusy,
-                        obscureText: _obscure,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        enableIMEPersonalizedLearning: false,
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) {
-                          if (!apiBusy) _save();
-                        },
-                        decoration: glassInputDecoration(
-                          context,
-                          labelText: 'APIキー',
-                          suffixIcon: IconButton(
-                            tooltip: _obscure ? 'APIキーを表示' : 'APIキーを隠す',
-                            icon: Icon(
-                              _obscure
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                            onPressed: () =>
-                                setState(() => _obscure = !_obscure),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: kButtonFill,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                        ),
-                        onPressed: apiBusy ? null : _save,
-                        child: const Text('保存する'),
-                      ),
-                      if (widget.store.hasRemoteKey ||
-                          widget.store.keyStorageError != null) ...[
-                        const SizedBox(height: 6),
-                        TextButton(
-                          onPressed: apiBusy ? null : _deleteKey,
-                          child: const Text('キーを削除する'),
-                        ),
-                      ],
-                      if ((_apiMessage ?? widget.store.keyStorageError)
-                          case final message?) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          message,
-                          textAlign: TextAlign.center,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Theme(
+                    data: Theme.of(context)
+                        .copyWith(dividerColor: Colors.transparent),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: ExpansionTile(
+                        key: const ValueKey('cloud-ai-tile'),
+                        tilePadding: EdgeInsets.zero,
+                        childrenPadding: const EdgeInsets.only(bottom: 12),
+                        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                        initiallyExpanded: _cloudOpen,
+                        onExpansionChanged: (open) => _cloudOpen = open,
+                        title: const Text(
+                          'クラウドAI（Gemini API）',
                           style: TextStyle(
-                            fontSize: 13,
-                            height: 1.5,
-                            color:
-                                widget.store.hasRemoteKey &&
-                                    !widget.store.remoteConsent &&
-                                    message.contains('スイッチをON')
-                                ? accentText
-                                : null,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 14),
-                      const Divider(height: 1),
-                      const SizedBox(height: 8),
-                      Material(
-                        type: MaterialType.transparency,
-                        child: SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('端末AIが使えないときにGemini APIを使う'),
-                          subtitle: !canToggleConsent
-                              ? Text(
-                                  'APIキーを保存するとONにできます。',
-                                  style: TextStyle(fontSize: 12, color: muted),
-                                )
-                              : null,
-                          value: widget.store.remoteConsent,
-                          onChanged: apiBusy || !canToggleConsent
-                              ? null
-                              : (value) => _edit(
-                                  () => widget.store.saveRemoteConsent(value),
-                                  () => value
-                                      ? 'クラウド送信を有効にしました。'
-                                      : 'クラウド送信を停止しました。',
-                                ),
+                        subtitle: Text(
+                          _cloudStatus,
+                          style: TextStyle(fontSize: 13, color: muted),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      // R-04 必須開示下限（常時表示）: ①送信対象 ②無料枠注意
-                      Text(
-                        '送信内容：タイトル・メモ・深掘りの回答をGoogleのGemini APIへ送信します。\n'
-                        '注意点：無料枠では入力がGoogleのモデル改善等に使われる場合があります。個人情報や機密情報は入力しないでください。',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: muted,
-                          height: 1.5,
-                        ),
-                      ),
-                      // 開示の詳細は常時表示せず、必要なときだけ開く（Bランク）。
-                      Theme(
-                        data: Theme.of(context)
-                            .copyWith(dividerColor: Colors.transparent),
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: ExpansionTile(
-                            tilePadding: EdgeInsets.zero,
-                            childrenPadding: EdgeInsets.zero,
-                            title: const Text(
-                              '送信内容の詳細',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                            children: [
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  'Gemini APIの送信内容の詳細：生成の内容に応じて、元メモ・質問と回答（過去の回を含む）・'
-                                  '過去の企画メモ・コンセプトとコアピラーも送ります。',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: muted,
-                                    height: 1.5,
-                                  ),
+                        children: [
+                          const SizedBox(height: 4),
+                          TextField(
+                            controller: _key,
+                            enabled: !apiBusy,
+                            obscureText: _obscure,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enableIMEPersonalizedLearning: false,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) {
+                              if (!apiBusy) _save();
+                            },
+                            decoration: glassInputDecoration(
+                              context,
+                              labelText: 'APIキー',
+                              suffixIcon: IconButton(
+                                tooltip: _obscure ? 'APIキーを表示' : 'APIキーを隠す',
+                                icon: Icon(
+                                  _obscure
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
                                 ),
+                                onPressed: () =>
+                                    setState(() => _obscure = !_obscure),
                               ),
-                              const SizedBox(height: 4),
-                            ],
+                            ),
                           ),
-                        ),
+                          const SizedBox(height: 12),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: kButtonFill,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                            ),
+                            onPressed: apiBusy ? null : _save,
+                            child: const Text('保存する'),
+                          ),
+                          if (widget.store.hasRemoteKey ||
+                              widget.store.keyStorageError != null) ...[
+                            const SizedBox(height: 6),
+                            TextButton(
+                              onPressed: apiBusy ? null : _deleteKey,
+                              child: const Text('キーを削除する'),
+                            ),
+                          ],
+                          if ((_apiMessage ?? widget.store.keyStorageError)
+                              case final message?) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              message,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.5,
+                                color:
+                                    widget.store.hasRemoteKey &&
+                                        !widget.store.remoteConsent &&
+                                        message.contains('スイッチをON')
+                                    ? accentText
+                                    : null,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          const Divider(height: 1),
+                          const SizedBox(height: 8),
+                          Material(
+                            type: MaterialType.transparency,
+                            child: SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('端末AIが使えないときにGemini APIを使う'),
+                              subtitle: !canToggleConsent
+                                  ? Text(
+                                      'APIキーを保存するとONにできます。',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: muted,
+                                      ),
+                                    )
+                                  : null,
+                              value: widget.store.remoteConsent,
+                              onChanged: apiBusy || !canToggleConsent
+                                  ? null
+                                  : (value) => _edit(
+                                      () =>
+                                          widget.store.saveRemoteConsent(value),
+                                      () => value
+                                          ? 'クラウド送信を有効にしました。'
+                                          : 'クラウド送信を停止しました。',
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          // R-04 必須開示下限（常時表示）: ①送信対象 ②無料枠注意
+                          Text(
+                            '送信内容：タイトル・メモ・深掘りの回答をGoogleのGemini APIへ送信します。\n'
+                            '注意点：無料枠では入力がGoogleのモデル改善等に使われる場合があります。個人情報や機密情報は入力しないでください。',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: muted,
+                              height: 1.5,
+                            ),
+                          ),
+                          // 開示の詳細は常時表示せず、必要なときだけ開く（Bランク）。
+                          Theme(
+                            data: Theme.of(context)
+                                .copyWith(dividerColor: Colors.transparent),
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: ExpansionTile(
+                                tilePadding: EdgeInsets.zero,
+                                childrenPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  '送信内容の詳細',
+                                  style: TextStyle(fontSize: 13),
+                                ),
+                                children: [
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      'Gemini APIの送信内容の詳細：生成の内容に応じて、元メモ・質問と回答（過去の回を含む）・'
+                                      '過去の企画メモ・コンセプトとコアピラーも送ります。',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: muted,
+                                        height: 1.5,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
