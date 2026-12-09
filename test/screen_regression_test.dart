@@ -260,20 +260,34 @@ void main() {
     expect(_fieldText(tester), 'じっくり書いた回答');
   });
 
-  testWidgets('深掘り: 戻っても選んだ選択肢が残る', (tester) async {
+  testWidgets('深掘り: 選択肢を押すだけで答えになり、次の質問へ進む', (tester) async {
     final (store, idea) = await _setup();
     await tester.pumpWidget(_host(() => DigScreen(store: store, idea: idea)));
     await tester.tap(find.text('open'));
     await _settle(tester);
+    expect(find.textContaining('具体化率 0%'), findsOneWidget);
     await _tapVisible(tester, find.byType(ChoiceRow).first);
-    await tester.pageBack();
     await _settle(tester);
+    // 「答える」を押さなくても1問ぶん進む。
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
+    await tester.pump();
+    expect(find.textContaining('具体化率 15%'), findsOneWidget);
+  });
+
+  testWidgets('深掘り: 「まだ分からない」は最初の2問を過ぎても出る', (tester) async {
+    final (store, idea) = await _setup();
+    await tester.pumpWidget(_host(() => DigScreen(store: store, idea: idea)));
     await tester.tap(find.text('open'));
     await _settle(tester);
-    expect(
-      tester.widget<ChoiceRow>(find.byType(ChoiceRow).first).selected,
-      isTrue,
-    );
+    for (var i = 0; i < 3; i++) {
+      await _tapVisible(tester, find.text('まだ分からない'));
+      await _settle(tester);
+    }
+    // 3問目まで答えたあとの質問（またはチェックポイント）でも出口が残る。
+    // 「分からない」は具体化率に数えない。
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
+    await tester.pump();
+    expect(find.textContaining('具体化率 0%'), findsOneWidget);
   });
 
   testWidgets('選択肢は長い文でも見切れず全文が表示される', (tester) async {

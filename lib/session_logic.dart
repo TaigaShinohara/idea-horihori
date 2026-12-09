@@ -14,7 +14,8 @@ const int minAnswersToSummarize = 3;
 /// 今セッションを企画メモにまとめられるか（S-02）。
 /// v0.6.7: 最低3問答えてから。2周目0問目での誤爆防止も兼ねる。
 bool canSummarizeSession(DigSession session) =>
-    session.answers.length >= minAnswersToSummarize;
+    session.answers.length >= minAnswersToSummarize &&
+    session.answers.any((a) => !a.undecided);
 
 /// 具体化率（v0.6.7・本人の指定した階段）。
 /// 3問で50%＝企画書にできる最低ライン。以後は逓減しながら100%へ。
