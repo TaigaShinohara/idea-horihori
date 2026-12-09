@@ -103,7 +103,6 @@ abstract class _GuidedRemoteBackend implements GuidedDigBackend {
     'minItems': 3,
     'maxItems': 3,
   };
-  static const _score = {'type': 'integer', 'minimum': 1, 'maximum': 3};
   static const _questionSchema = {
     'type': 'object',
     'properties': {'id': _text, 'text': _text, 'choices': _choices},
@@ -117,10 +116,8 @@ abstract class _GuidedRemoteBackend implements GuidedDigBackend {
       'why': _text,
       'how': _text,
       'nextStep': _text,
-      'ease': _score,
-      'spark': _score,
     },
-    'required': ['what', 'who', 'why', 'how', 'nextStep', 'ease', 'spark'],
+    'required': ['what', 'who', 'why', 'how', 'nextStep'],
   };
   static const _namesSchema = {
     'type': 'object',

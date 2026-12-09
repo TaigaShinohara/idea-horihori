@@ -427,7 +427,7 @@ void main() {
     expect(idea.sessions.single.answers, hasLength(5));
     expect(idea.sessions.single.finished, isTrue);
     expect(idea.memos.single.source, AnswerSource.local);
-    expect(idea.memos.single.hasFitness, isFalse);
+    expect(idea.memos.single.ease, isNull);
     expect(
       PlanMemo.fromJson(idea.memos.single.toJson()).source,
       AnswerSource.local,

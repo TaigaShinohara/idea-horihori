@@ -109,7 +109,7 @@ void main() {
     expect(memo.how, '');
     expect(memo.openQuestions, '');
     expect(memo.nextStep, '1日分の入力画面を作って試す');
-    expect(memo.hasFitness, false);
+    expect(memo.ease, isNull);
 
     // 制御文字や過大長は拒否する。
     final unsafe = Prompts.parseMemo(

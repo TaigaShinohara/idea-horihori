@@ -203,8 +203,9 @@ void main() {
         version: 1,
       );
       expect(memo.what, '散歩を記録するアプリ');
-      expect(memo.ease, 2);
-      expect(memo.spark, 3);
+      // 体力測定は今は取り込まない（旧データの読み書きだけ互換）。
+      expect(memo.ease, isNull);
+      expect(memo.spark, isNull);
     });
 
     test('通常の深掘りはモデル取得で待たず、設定からなら準備できる', () async {
