@@ -565,7 +565,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ),
                         ],
                       ),
+                      // 利用できるときは要約の一文で足りる。端末側の英語の
+                      // 状態文（"... are ready." 等）はそのまま出さない。
                       if (_diagnosis != null &&
+                          _diagnosis!.status != OnDeviceStatus.available &&
                           _diagnosis!.message.isNotEmpty) ...[
                         Text(
                           _diagnosis!.message,

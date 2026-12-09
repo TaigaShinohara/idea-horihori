@@ -394,8 +394,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     final returnToQuestions = widget.onReturnToQuestions;
     final editLastAnswer = widget.onEditLastAnswer;
     final intro = switch (widget.memo.source) {
-      AnswerSource.local || null => '下書きを企画書にまとめました。タップすると直せます。',
-      _ => 'AIがまとめた企画書です。タップすると直せます。',
+      AnswerSource.local || null => '下書きを企画メモにまとめました。タップすると直せます。',
+      _ => 'AIがまとめた企画メモです。タップすると直せます。',
     };
     final openEmpty =
         _openQuestions.controller.text.trim().isEmpty && _editing != 'open';
