@@ -163,7 +163,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('具体化率 0%'), findsOneWidget);
+      expect(find.textContaining('具体化率 0%'), findsOneWidget);
       expect(find.text('答える'), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
@@ -351,16 +351,18 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1行ヘッダの現在値チップをタップ → ガラス調整シート
-      await tester.tap(find.text('友達・通常'));
+      await tester.tap(find.byIcon(Icons.tune));
       await tester.pumpAndSettle();
       expect(find.text('変更は次の質問から反映されます。'), findsOneWidget);
       await tester.tap(find.text('お金'));
       await tester.pumpAndSettle();
       Navigator.of(tester.element(find.text('掘り方・視点'))).pop();
       await tester.pumpAndSettle();
-      expect(find.text('友達・お金'), findsOneWidget);
+      expect(find.byTooltip('掘り方と視点を変える（今：友達・お金）'), findsOneWidget);
 
       // 選択肢の選択 → 再タップ解除
+      // 書きかけの文字があるときは、選択肢は即回答せず選ぶだけ。
+      await tester.enterText(find.byType(TextField), '書きかけ');
       final firstRow = find.byType(ChoiceRow).first;
       await tester.tap(firstRow);
       await tester.pump();

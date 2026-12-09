@@ -806,8 +806,25 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// 次の質問を作っている最中でも戻れる（誤タップの救済）。保存中・
+  /// まとめ中だけは触らない。
+  bool get _canUndoNow =>
+      !_saving &&
+      !_summarizing &&
+      !_leaving &&
+      _failure == null &&
+      canUndoLastAnswer(_session);
+
   Future<void> _undo() async {
-    if (_busy || _leaving) return;
+    if (_saving || _summarizing || _leaving) return;
+    if (_loading) {
+      _stopGeneration();
+      setState(() {
+        _loading = false;
+        _changingQuestion = false;
+        _phase = null;
+      });
+    }
     final previousPending = _session.pendingQuestion;
     final previousContrarian = _session.contrarianAsked;
     final previousDraft = _session.reviewDraft;
@@ -975,7 +992,8 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (_reviewing) return _buildReview();
-    final done = _session.answers.length;
+    // 「まだ分からない」は具体化に数えない（押すだけで率が上がらないように）。
+    final done = _session.answers.where((a) => !a.undecided).length;
     final canSummarize = canSummarizeSession(_session);
     final displaySource = _question?.source ?? _backend.lastSource;
     final fallbackReason = _currentFallbackReason();
@@ -1019,6 +1037,12 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
             elevation: 0,
             scrolledUnderElevation: 0,
             actions: [
+              IconButton(
+                tooltip:
+                    '掘り方と視点を変える（今：${_shortStyleLabel(widget.store.digStyle)}・${_session.viewpoint.label}）',
+                onPressed: _busy ? null : _openOptionsSheet,
+                icon: const Icon(Icons.tune),
+              ),
               IconButton(
                 tooltip: 'AI設定',
                 onPressed: _busy ? null : _openSettings,
@@ -1081,12 +1105,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                           const SizedBox(height: 2),
                           Center(
                             child: TextButton(
-                              onPressed:
-                                  !_busy &&
-                                      _failure == null &&
-                                      canUndoLastAnswer(_session)
-                                  ? _undo
-                                  : null,
+                              onPressed: _canUndoNow ? _undo : null,
                               child: const Text('1問もどる'),
                             ),
                           ),
@@ -1113,12 +1132,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                             children: [
                               Flexible(
                                 child: TextButton(
-                                  onPressed:
-                                      !_busy &&
-                                          _failure == null &&
-                                          canUndoLastAnswer(_session)
-                                      ? _undo
-                                      : null,
+                                  onPressed: _canUndoNow ? _undo : null,
                                   child: const Text('1問もどる'),
                                 ),
                               ),
@@ -1136,90 +1150,44 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                         ],
                       ],
                     );
-                    final header = Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // R-03: 1行固定最小高さヘッダ（モード／現在値チップ／進捗）。
-                        // 留意1・M-01: Flexible + ellipsis と minHeight で狭幅・文字拡大時の溢れを防ぐ。
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Row(
-                            children: [
-                              if (displaySource != null)
-                                Flexible(
-                                  child: _ModeBadge(source: displaySource),
-                                )
-                              else
-                                const SizedBox(width: 4),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Align(
-                                  alignment: Alignment.centerRight,
-                                  child: _StyleViewpointChip(
-                                    label:
-                                        '${_shortStyleLabel(widget.store.digStyle)}・${_session.viewpoint.label}',
-                                    enabled: !_busy,
-                                    onTap: _openOptionsSheet,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              // v0.6.7: 進捗は「◯問」ではなく具体化率で見せる。
-                              Text(
-                                '具体化率 ${concretenessLabel(done)}',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: accentTextColor(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // v0.6.0: コンセプトが決まっているアイデアでは、掘りながら
-                        // いつでも見返せるよう上部に小さく固定表示する。
-                        if (idea.conceptSet != null) ...[
-                          const SizedBox(height: 10),
-                          _ConceptStrip(conceptSet: idea.conceptSet!),
-                        ],
-                        const SizedBox(height: 12),
-                      ],
-                    );
                     // 高さが足りる間は見出しと操作欄を固定し、足りないときだけ一緒に
                     // スクロールする。key は切り替え時に入力欄を作り直さないため。
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (!tight) header,
                         Expanded(
                           key: const ValueKey('dig-body'),
                           child: CustomScrollView(
                             slivers: [
-                              if (tight) SliverToBoxAdapter(child: header),
                               // v0.6.7: 具体化率のバーと状態文。固定ヘッダに
                               // 積むと狭い画面で質問欄が潰れるため、本文の
                               // 先頭に置いて一緒にスクロールさせる。
                               SliverToBoxAdapter(
                                 child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    0,
+                                    8,
+                                    0,
+                                    12,
+                                  ),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
-                                      _ConcretenessBar(
-                                        percent: concretenessPercent(done),
-                                      ),
-                                      const SizedBox(height: 6),
                                       Text(
-                                        done < minAnswersToSummarize
+                                        '具体化率 ${concretenessLabel(done)}　${done < minAnswersToSummarize
                                             ? 'あと${minAnswersToSummarize - done}問で企画書にできます'
                                             : concretenessPercent(done) >= 100
-                                            ? '具体化率100%。この先も深掘りできます'
-                                            : '企画書にできるラインに到達しています',
+                                            ? 'この先も深掘りできます'
+                                            : '企画書にできるラインに到達しています'}',
                                         style: TextStyle(
                                           fontSize: 12,
                                           color: muted,
                                         ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      _ConcretenessBar(
+                                        percent: concretenessPercent(done),
                                       ),
                                     ],
                                   ),
@@ -1232,6 +1200,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                                   fallbackReason: fallbackReason,
                                   showSettingsButton: showSettingsButton,
                                   canRetryAi: canRetryAi,
+                                  displaySource: displaySource,
                                 ),
                               ),
                               if (tight) SliverToBoxAdapter(child: actions),
@@ -1256,6 +1225,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     required FallbackReason? fallbackReason,
     required bool showSettingsButton,
     required bool canRetryAi,
+    required AnswerSource? displaySource,
   }) {
     Widget centered(Widget child) =>
         SliverFillRemaining(hasScrollBody: false, child: Center(child: child));
@@ -1369,6 +1339,19 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                 onRetryAi: _retryQuestionWithAi,
               ),
             ],
+            // 質問が主役。AI種別とコンセプトの帯は参照用なので質問カードの下に置く。
+            if (displaySource != null || idea.conceptSet != null) ...[
+              const SizedBox(height: 14),
+              if (displaySource != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _ModeBadge(source: displaySource),
+                ),
+              if (idea.conceptSet != null) ...[
+                const SizedBox(height: 10),
+                _ConceptStrip(conceptSet: idea.conceptSet!),
+              ],
+            ],
           ],
         ),
       );
@@ -1417,12 +1400,18 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                   // 推奨の選択肢は枠をアクセント色にして目立たせる。
                   recommended: isRecommendedChoice(c),
                   onTap: () {
+                    if (_busy) return;
                     HapticFeedback.selectionClick();
+                    // 自由入力が空なら、選択肢を押すだけで答えになる（誤タップは
+                    // 「1問もどる」で戻せる）。書きかけの文字があるときは
+                    // 勝手に答えず、従来どおり選ぶだけにして「答える」で確定する。
+                    final instant = _freeCtrl.text.trim().isEmpty;
                     setState(() {
                       _selectedChoice = _selectedChoice == c ? null : c;
                       if (_selectedChoice != null) _freeCtrl.clear();
                     });
                     _rememberInput();
+                    if (instant && _selectedChoice != null) _answer();
                   },
                 ),
                 const SizedBox(height: 8),
@@ -1446,23 +1435,22 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
               _rememberInput();
             },
           ),
-          if (_openingTurn) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
+          // 答えが決まっていなくても進める。逆張りの質問を含む全問で出す。
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: () => _answer(undecided: true),
+                child: const Text('まだ分からない'),
+              ),
+              if (_canReplaceQuestion)
                 TextButton(
-                  onPressed: () => _answer(undecided: true),
-                  child: const Text('まだ分からない'),
+                  onPressed: () => _changeQuestion(different: true),
+                  child: const Text('別の質問'),
                 ),
-                if (_canReplaceQuestion)
-                  TextButton(
-                    onPressed: () => _changeQuestion(different: true),
-                    child: const Text('別の質問'),
-                  ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ],
       ),
     );
@@ -1674,80 +1662,6 @@ class _OpeningCheckpointCard extends StatelessWidget {
             style: TextStyle(fontSize: 13, color: muted, height: 1.5),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StyleViewpointChip extends StatelessWidget {
-  final String label;
-  final bool enabled;
-  final VoidCallback onTap;
-  const _StyleViewpointChip({
-    required this.label,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final accentText = accentTextColor(context);
-    return Semantics(
-      container: true,
-      button: true,
-      enabled: enabled,
-      label: '掘り方と視点を変更。現在：$label',
-      child: ExcludeSemantics(
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: enabled ? onTap : null,
-            borderRadius: BorderRadius.circular(99),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Center(
-                widthFactor: 1,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: barTrackColor(context),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: enabled
-                                ? accentText
-                                : accentText.withValues(alpha: 0.45),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.arrow_drop_down,
-                        size: 16,
-                        color: enabled
-                            ? accentText
-                            : accentText.withValues(alpha: 0.45),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
