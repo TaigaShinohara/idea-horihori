@@ -239,6 +239,10 @@ class PlanMemo {
   /// 旧メモには無いので nullable。null のときは表示自体を出さない。
   final int? ease;
   final int? spark;
+
+  /// 本人がタップで付けたワクワク度（1〜3）。任意で、未入力は null。
+  /// 旧 spark は自動算出で本人の評価ではないため、別の項目にしている。
+  final int? excitement;
   const PlanMemo({
     required this.what,
     required this.who,
@@ -250,6 +254,7 @@ class PlanMemo {
     this.createdAtUnknown = false,
     this.ease,
     this.spark,
+    this.excitement,
     this.source,
     this.input,
     this.openQuestions,
@@ -270,6 +275,8 @@ class PlanMemo {
     int? version,
     int? ease,
     int? spark,
+    int? excitement,
+    bool clearExcitement = false,
   }) => PlanMemo(
     what: what ?? this.what,
     who: who ?? this.who,
@@ -281,6 +288,7 @@ class PlanMemo {
     version: version ?? this.version,
     ease: ease ?? this.ease,
     spark: spark ?? this.spark,
+    excitement: clearExcitement ? null : (excitement ?? this.excitement),
     source: source ?? this.source,
     input: input ?? this.input,
     openQuestions: openQuestions ?? this.openQuestions,
@@ -328,6 +336,7 @@ class PlanMemo {
     'version': version,
     'ease': ease,
     'spark': spark,
+    if (excitement != null) 'excitement': excitement,
     if (source != null) 'source': source!.name,
     if (input != null) 'input': input!.toJson(),
     if (openQuestions != null) 'openQuestions': openQuestions,
@@ -346,6 +355,7 @@ class PlanMemo {
     version: (j['version'] as num?)?.toInt() ?? 1,
     ease: fitnessValueOrNull(j['ease']),
     spark: fitnessValueOrNull(j['spark']),
+    excitement: fitnessValueOrNull(j['excitement']),
     source: AnswerSource.fromJson(j['source']),
     input: MemoInput.fromJson(j['input']),
     openQuestions: j['openQuestions'] is String
@@ -430,6 +440,7 @@ int _memoTypeErrors(Object? raw) => _typeErrors(raw, {
   'createdAt': _isDate,
   'ease': _isNum,
   'spark': _isNum,
+  'excitement': _isNum,
   'source': _isString,
   'openQuestions': _isString,
   'input': (value) => MemoInput.fromJson(value) != null,

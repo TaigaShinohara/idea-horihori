@@ -396,12 +396,25 @@ void main() {
       expect(memo.filledFieldLabels, hasLength(5));
     });
 
-    test('旧版の ease/spark は読み書きで壊さない', () {
+    test('本人のワクワク度は読み書きで保たれ、旧 spark とは別物', () {
       final memo = PlanMemo.fromJson({
         'what': 'x',
-        'ease': 2,
         'spark': 3,
+        'excitement': 2,
       });
+      expect(memo.excitement, 2);
+      expect(PlanMemo.fromJson(memo.toJson()).excitement, 2);
+      expect(memo.copyWith(version: 2).excitement, 2);
+      expect(memo.copyWith(clearExcitement: true).excitement, isNull);
+      expect(PlanMemo.fromJson({'what': 'x', 'spark': 3}).excitement, isNull);
+      expect(
+        PlanMemo.fromJson({'what': 'x', 'excitement': 9}).excitement,
+        isNull,
+      );
+    });
+
+    test('旧版の ease/spark は読み書きで壊さない', () {
+      final memo = PlanMemo.fromJson({'what': 'x', 'ease': 2, 'spark': 3});
       expect(memo.ease, 2);
       expect(PlanMemo.fromJson(memo.toJson()).spark, 3);
     });
