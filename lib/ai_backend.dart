@@ -661,8 +661,9 @@ class ResilientBackend implements GuidedDigBackend {
   DigModeKind get currentModeKind {
     final s = lastSource;
     if (s == AnswerSource.onDevice) return DigModeKind.onDevice;
-    if (s == AnswerSource.remote || s == AnswerSource.chatGpt)
+    if (s == AnswerSource.remote || s == AnswerSource.chatGpt) {
       return DigModeKind.ai;
+    }
     if (s == AnswerSource.local && (lastOnDeviceFailed || lastRemoteFailed)) {
       return DigModeKind.templateFailed;
     }
