@@ -653,6 +653,34 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
     return null;
   }
 
+  static final _trailingJsonJunk = RegExp(r'(```[A-Za-z]*|[{},`]|\s)+$');
+  static const _closingPairs = {'」': '「', '』': '『', '”': '“', ']': '['};
+
+  /// 企画メモの各欄の末尾に付いた、JSONやコードブロックの残りを取り除く。
+  /// 端末AIは「…解決する。」}```json```json{」のように、欄の値の後ろへ
+  /// 閉じ損ねたJSONを続けることがある。`{` `}` ```` ``` ```` `,` と、
+  /// 対応する開きのない閉じ括弧・引用符（「」」や奇数個目の `"`）だけを削り、
+  /// 正しく閉じた「」や文末の「。」は残す。
+  static String cleanDraftValue(String value) {
+    var text = value.trim();
+    while (true) {
+      final before = text;
+      text = text.replaceFirst(_trailingJsonJunk, '');
+      if (text.isEmpty) break;
+      final last = text[text.length - 1];
+      final open = _closingPairs[last];
+      if (open != null) {
+        if (open.allMatches(text).length < last.allMatches(text).length) {
+          text = text.substring(0, text.length - 1).trimRight();
+        }
+      } else if (last == '"' && '"'.allMatches(text).length.isOdd) {
+        text = text.substring(0, text.length - 1).trimRight();
+      }
+      if (text == before) break;
+    }
+    return text;
+  }
+
   /// 端末AIの質問文を、画面に出せる短い問いに整える。使えなければ null。
   /// 小さいモデルは「…決める？」}```json」のように「？」の後ろへ崩れた文字を
   /// 付けたり、選択肢を番号付きで続けたりするため、最後の「？」までを使う。
@@ -726,7 +754,7 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
           continue;
         }
         if (raw is! String) return null;
-        final trimmed = raw.trim();
+        final trimmed = cleanDraftValue(raw);
         if (trimmed.isEmpty || trimmed.toLowerCase() == 'none') {
           values[key] = '';
           continue;

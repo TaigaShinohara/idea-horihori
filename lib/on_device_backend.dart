@@ -124,6 +124,7 @@ class FlutterOnDeviceClient implements OnDeviceTextClient {
     String prompt, {
     Map<String, Object>? schema,
     bool bypassAvailabilityCheck = false,
+    int maxRepairAttempts = 0,
   }) async {
     final revision = _revision;
     // 専用のシステム指示はNano V3以降で使える。指示はテキストに含める。
@@ -133,7 +134,8 @@ class FlutterOnDeviceClient implements OnDeviceTextClient {
       temperature: 0.3,
       responseFormat: useSchema ? ResponseFormat.json : ResponseFormat.text,
       schema: useSchema ? schema : null,
-      maxRepairAttempts: 0,
+      // 既定は0（SDKの修正の問い合わせを使わない）。企画メモだけ1回許す。
+      maxRepairAttempts: useSchema ? maxRepairAttempts : 0,
     );
     if (bypassAvailabilityCheck && !_useCustomAi) {
       return _generateBypassingAvailability(revision, prompt, config);
@@ -257,6 +259,10 @@ class OnDeviceBackend implements GuidedDigBackend {
   final Duration downloadTimeout;
   final Duration generateTimeout;
 
+  /// 企画メモの生成だけに使う時間制限。7欄の長い出力に加えて、
+  /// 構造化出力の修正の問い合わせ（1回）もこの中に収める。
+  final Duration summarizeTimeout;
+
   /// 生成が [OnDeviceAiGenerationException] で失敗したときの再試行までの待機。
   /// AICore は初回呼び出しの初期化で失敗し、少し置くと通ることがある。
   final Duration generationRetryDelay;
@@ -286,6 +292,7 @@ class OnDeviceBackend implements GuidedDigBackend {
     this.statusTimeout = const Duration(seconds: 6),
     this.downloadTimeout = const Duration(seconds: 120),
     this.generateTimeout = const Duration(seconds: 18),
+    this.summarizeTimeout = const Duration(seconds: 45),
     this.generationRetryDelay = const Duration(seconds: 1),
   }) : _client =
            client ??
@@ -480,6 +487,8 @@ class OnDeviceBackend implements GuidedDigBackend {
     T? Function(String text, int budget) parse, {
     bool allowDownload = false,
     Map<String, Object> Function(int budget)? schema,
+    Duration? timeout,
+    int repairAttempts = 0,
   }) async {
     final revision = ++_revision;
     _cancelClient();
@@ -497,7 +506,8 @@ class OnDeviceBackend implements GuidedDigBackend {
         parse,
         schema,
         bypassAvailabilityCheck: lastStatus == OnDeviceStatus.checkFailed,
-      ).timeout(generateTimeout);
+        repairAttempts: repairAttempts,
+      ).timeout(timeout ?? generateTimeout);
       if (lastStatus == OnDeviceStatus.checkFailed) {
         // 状態確認は失敗したが生成は通った。生成の成功が事実として
         // 確定なので、状態は「利用可」に昇格させてキャッシュする。
@@ -540,6 +550,7 @@ class OnDeviceBackend implements GuidedDigBackend {
     T? Function(String text, int budget) parse,
     Map<String, Object> Function(int budget)? schema, {
     bool bypassAvailabilityCheck = false,
+    int repairAttempts = 0,
   }) async {
     var budget = Prompts.nanoBudget;
     var inputTooLong = false;
@@ -557,6 +568,7 @@ class OnDeviceBackend implements GuidedDigBackend {
                 input,
                 schema: schema?.call(budget),
                 bypassAvailabilityCheck: bypassAvailabilityCheck,
+                maxRepairAttempts: repairAttempts,
               )
             : await client.generate(input);
         _checkCurrent(revision);
@@ -566,7 +578,8 @@ class OnDeviceBackend implements GuidedDigBackend {
         inputTooLong = true;
         budget = Prompts.compactNanoBudget;
       } on OnDeviceAiStructuredOutputException {
-        // SDKの補修を使わず、既存の生成回数上限でやり直す。
+        // SDKの修正（企画メモだけ1回）でも合わなければ、
+        // 既存の生成回数上限でやり直す。
       } on OnDeviceAiGenerationException catch (error) {
         // AICore の初回初期化失敗は、短い待機を挟んだ再試行で通ることが
         // 知られている。理由は診断用に保全してから、全体で1回だけ
@@ -706,6 +719,10 @@ class OnDeviceBackend implements GuidedDigBackend {
         note: note,
       ),
       schema: reviewDraft ? (_) => Prompts.reviewMemoSchema : null,
+      // 企画メモは長く、形式のずれも出やすい。時間を延ばし、
+      // 構造化出力の修正の問い合わせを1回だけ許す。
+      timeout: summarizeTimeout,
+      repairAttempts: 1,
     );
   }
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_device_ai/flutter_device_ai.dart';
 import 'package:flutter_device_ai/flutter_device_ai_platform_interface.dart';
@@ -896,6 +898,114 @@ void main() {
       );
       expect(question.text, '思い出の味をどう残したい？');
       expect(calls, 2);
+    });
+
+    test('企画メモの各欄の末尾に残ったJSONの崩れを取り除く', () {
+      // シミュレータで実際に「なぜ」欄に残った壊れ方。
+      expect(
+        Prompts.cleanDraftValue('思い出の味を簡単に作れるようにする困りごとを解決する。」}```json```json{'),
+        '思い出の味を簡単に作れるようにする困りごとを解決する。',
+      );
+      expect(Prompts.cleanDraftValue('レシピを残す"}'), 'レシピを残す');
+      expect(Prompts.cleanDraftValue('```json\n{'), '');
+      // 普通の文末と、正しく閉じた引用は削らない。
+      expect(Prompts.cleanDraftValue('写真から作り方を残す。'), '写真から作り方を残す。');
+      expect(Prompts.cleanDraftValue('「おばあちゃんの味」'), '「おばあちゃんの味」');
+      expect(Prompts.cleanDraftValue('名前は「味メモ」。」}'), '名前は「味メモ」。');
+      expect(Prompts.cleanDraftValue('"味メモ"と呼ぶ'), '"味メモ"と呼ぶ');
+      expect(Prompts.cleanDraftValue('"味メモ"'), '"味メモ"');
+
+      final memo = Prompts.parseMemo(
+        jsonEncode({
+          'catch': '思い出の味を、もう一度。',
+          'what': 'レシピを残すアプリ',
+          'who': '家族の味を残したい人',
+          'why': '思い出の味を簡単に作れるようにする困りごとを解決する。」}```json```json{',
+          'how': '```json{',
+          'openQuestions': '',
+          'nextStep': '画面を1枚作る',
+        }),
+        version: 1,
+        reviewDraft: true,
+      );
+      expect(memo, isNotNull);
+      expect(memo!.why, '思い出の味を簡単に作れるようにする困りごとを解決する。');
+      // 清掃後に空になった欄は空として扱う。
+      expect(memo.how, '');
+      expect(memo.catchCopy, '思い出の味を、もう一度。');
+    });
+
+    test('企画メモの生成だけ時間制限を長くする', () async {
+      final backend = OnDeviceBackend(
+        client: FakeOnDeviceClient(
+          responses: [_memoJson, _qJson],
+          generateDelay: const Duration(milliseconds: 150),
+        ),
+        generateTimeout: const Duration(milliseconds: 50),
+        summarizeTimeout: const Duration(seconds: 2),
+      );
+      final memo = await backend.summarize(
+        idea: _idea(),
+        history: const [],
+        version: 1,
+      );
+      expect(memo.what, '散歩を記録するアプリ');
+      await expectLater(
+        backend.nextQuestion(idea: _idea(), history: const []),
+        throwsA(isA<OnDeviceException>()),
+      );
+      final defaults = OnDeviceBackend(client: FakeOnDeviceClient());
+      expect(defaults.summarizeTimeout, const Duration(seconds: 45));
+      expect(defaults.generateTimeout, const Duration(seconds: 18));
+    });
+
+    test('企画メモのときだけ、構造化出力の修正の問い合わせを1回許す', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final prompts = <String>[];
+      var summarizing = true;
+      final platform = _CapturingPlatform(
+        availability: const OnDeviceAiAvailability(
+          status: ModelFeatureStatus.available,
+          reason: AvailabilityReason.ready,
+          message: 'ready',
+        ),
+        fixedTokenCount: 100,
+        responder: (prompt, history) {
+          prompts.add(prompt);
+          if (summarizing) {
+            return prompts.length == 1
+                ? '{"catch":"思い出の味を、もう一度。","what":"レシピを残すアプリ"'
+                : jsonEncode({
+                    'catch': '思い出の味を、もう一度。',
+                    'what': 'レシピを残すアプリ',
+                    'who': '家族の味を残したい人',
+                    'why': '作り方が残っていない',
+                    'how': '写真から作り方を残す',
+                    'openQuestions': '',
+                    'nextStep': '画面を1枚作る',
+                  });
+          }
+          return _qJson;
+        },
+      );
+      FlutterDeviceAiPlatform.instance = platform;
+      final backend = OnDeviceBackend(client: FlutterOnDeviceClient());
+
+      final memo = await backend.summarize(
+        idea: _idea(),
+        history: const [],
+        version: 1,
+        reviewDraft: true,
+      );
+      expect(memo.what, 'レシピを残すアプリ');
+      expect(platform.lastCreateConfig?.maxRepairAttempts, 1);
+      // 1回目の出力が形式に合わず、同じセッションで修正を問い合わせた。
+      expect(prompts, hasLength(2));
+      expect(prompts.last, contains('rejected'));
+
+      summarizing = false;
+      await backend.nextQuestion(idea: _idea(), history: const []);
+      expect(platform.lastCreateConfig?.maxRepairAttempts, 0);
     });
 
     test('トークン計測が終わるまで生成を始めない', () async {
