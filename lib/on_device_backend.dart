@@ -661,6 +661,7 @@ class OnDeviceBackend implements GuidedDigBackend {
       ),
       (text, _) => Prompts.parseQuestion(text),
       allowDownload: allowDownload,
+      schema: (_) => Prompts.questionSchema,
     );
     return contrarianDue ? question.copyWith(isContrarian: true) : question;
   }
