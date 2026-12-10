@@ -201,6 +201,7 @@ ${_historyText(history, budget)}
 - 選択肢は、メモと回答の内容に即した具体的なものにする。ふわっとした一般論の選択肢は禁止
 - 回答の選択肢をちょうど3つ作る。3つ目は発想を広げる選択肢にする
 - 選択肢のうち最もおすすめの1つには、末尾に「（推奨）」を付ける
+- $choiceFormLine
 - $plainWordsLine
 - 質問文は「？」で終わる1文にし、前置きや説明を付けず60字以内にする
 - 質問も選択肢も短く、日本語で$viewpointLine$contrarianLine
@@ -270,6 +271,7 @@ ${_historyText(history, budget)}
 - ユーザーのメモと、これまでの回答すべてを踏まえる。具体的な内容に即した選択肢にする。ふわっとした一般論は禁止
 - 3つ目は発想を広げる選択肢にする
 - 最もおすすめの1つには、末尾に「（推奨）」を付ける$focusPart
+- $choiceFormLine
 - $plainWordsLine$excludedPart
 出力はJSONのみ（コードフェンス禁止）:
 {"choices":["選択肢1（推奨）","選択肢2","選択肢3"]}
@@ -300,6 +302,38 @@ ${_historyText(history, budget)}
   static bool _looksTruncated(String choice) =>
       _truncatedEnding.hasMatch(stripRecommendedMark(choice).trim());
 
+  /// 選択肢の形の指示。端末AIは出力例の「選択肢1（推奨）」を写したり、
+  /// 選択肢を問いの形（「〜できるか？」）で書いたりするため明示する。
+  static const choiceFormLine =
+      '選択肢は「〜する」「〜な人」のような答えの形で書く。「？」で終わる問いの形にしない。「選択肢1」や「1.」などの番号・見出しは付けない';
+
+  /// 選択肢の先頭に付いた番号・見出し（「選択肢1」「1.」「①」「A)」「・」など）。
+  /// 「1日1回」「3つの」のような本文の数字は、区切り記号が続かないので残す。
+  static final _choicePrefix = RegExp(
+    r'^(?:選択肢\s*[0-9０-９①-⑨一二三]+\s*[:：.．、)）]?'
+    r'|[0-9０-９]{1,2}\s*[.．、)）:：](?![0-9０-９])'
+    r'|[①-⑨]'
+    r'|[A-CＡ-Ｃa-c]\s*[.．)）:：]'
+    r'|[-・*●]\s)\s*',
+  );
+
+  /// AIの選択肢から先頭の番号・見出しを外す。「選択肢1（推奨）近所の…」のように
+  /// 見出しの直後へ来た「（推奨）」は、表示の約束どおり末尾へ移す。
+  static String cleanChoice(String choice) {
+    var text = choice.trim().replaceFirst(_choicePrefix, '').trim();
+    if (text.startsWith(kRecommendedMark)) {
+      text = text.substring(kRecommendedMark.length).trim();
+      if (text.isNotEmpty && !isRecommendedChoice(text)) {
+        text = '$text$kRecommendedMark';
+      }
+    }
+    return text;
+  }
+
+  /// 「手渡し記録が消える心配はないか？」のような、答えではなく問いの形の選択肢。
+  static bool _looksLikeQuestion(String choice) =>
+      RegExp(r'[？?]$').hasMatch(stripRecommendedMark(choice).trim());
+
   /// 選択肢だけの応答JSONを解釈する（固定質問用）。不正なら null。
   /// 文の途中で切れた選択肢は除く。
   /// [questionId] が 'who' のときは、機能の説明になっている選択肢も除く。
@@ -310,9 +344,10 @@ ${_historyText(history, budget)}
     if (rawChoices is! List) return null;
     final choices = rawChoices
         .whereType<String>()
-        .map((choice) => choice.trim())
+        .map(cleanChoice)
         .where((s) => s.isNotEmpty)
         .where((s) => _safeText(s) && s.length <= maxChoiceLength)
+        .where((s) => !_looksLikeQuestion(s))
         .where((s) => !_looksTruncated(s))
         .where((s) => questionId != 'who' || !_looksLikeFeature(s))
         .toSet()
@@ -706,9 +741,10 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
     final qText = rawText.trim();
     final choices = rawChoices
         .whereType<String>()
-        .map((choice) => choice.trim())
+        .map(cleanChoice)
         .where((s) => s.isNotEmpty)
         .where((s) => _safeText(s) && s.length <= maxChoiceLength)
+        .where((s) => !_looksLikeQuestion(s))
         .toSet()
         .take(3)
         .toList();
