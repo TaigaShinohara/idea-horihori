@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:horihori/dig_mode.dart';
 import 'package:horihori/fallback.dart';
 import 'package:horihori/first_dig.dart';
 import 'package:horihori/models.dart';
@@ -27,6 +28,82 @@ PlanMemo _groundedMemo(
 ).build(version: 1, selection: selection);
 
 void main() {
+  group('定型でまとめた企画メモ', () {
+    QaEntry answer(DigQuestion q, AnswerSource source) => QaEntry(
+      questionId: q.id,
+      question: q.text,
+      answer: q.choices.first,
+      choices: q.choices,
+      source: source,
+      axis: q.axis,
+    );
+    DigQuestion local(DigQuestion q, String note) =>
+        FallbackQuestions.personalized(
+          q,
+          title: '散歩アプリ',
+          note: note,
+          history: const [],
+          style: DigStyle.friend,
+        );
+    final f = FallbackQuestions.questions;
+
+    for (final note in ['', '散歩の記録を残したい']) {
+      test('元メモ「$note」の有無にかかわらず、定型の回答は1つも落ちない', () {
+        final memo = LocalMemoBuilder.build(
+          title: '散歩アプリ',
+          note: note,
+          answers: [
+            answer(f[0], AnswerSource.onDevice),
+            answer(f[1], AnswerSource.onDevice),
+            answer(local(f[2], note), AnswerSource.local),
+            answer(local(f[3], note), AnswerSource.local),
+            answer(local(f[4], note), AnswerSource.local),
+          ],
+          version: 1,
+          reviewDraft: true,
+        );
+        // 元メモがあると、メモと食い違うかもしれない定型の回答は
+        // 決めた欄に入れず、未確認のことに質問つきで残す。
+        final text = [
+          memo.what,
+          memo.who,
+          memo.why,
+          memo.how,
+          memo.openQuestions ?? '',
+        ].join('\n');
+        expect(text, contains(local(f[2], note).choices.first));
+        expect(text, contains(f[3].choices.first));
+        expect(memo.who, isNotEmpty);
+        expect(memo.why, isNotEmpty);
+        expect(memo.nextStep, isNotEmpty);
+        if (note.isEmpty) {
+          expect(memo.what, isNotEmpty);
+          expect(memo.how, isNotEmpty);
+        }
+      });
+    }
+
+    test('途中から定型にしても、AIの質問への回答は未確認のことに残る', () {
+      const aiQuestion = DigQuestion(
+        id: 'q3',
+        text: '散歩のどこが一番面倒？',
+        choices: ['記録の入力', '道を選ぶ', '続けること'],
+      );
+      final memo = LocalMemoBuilder.build(
+        title: '散歩アプリ',
+        answers: [
+          answer(f[0], AnswerSource.onDevice),
+          answer(f[1], AnswerSource.onDevice),
+          answer(aiQuestion, AnswerSource.onDevice),
+          answer(local(f[3], ''), AnswerSource.local),
+        ],
+        version: 1,
+        reviewDraft: true,
+      );
+      expect(memo.openQuestions, '散歩のどこが一番面倒？ → 記録の入力');
+    });
+  });
+
   test('v0.6.8: AIの下書きは回答原文と一致しなくても決めたことに残る', () {
     const history = [
       QaEntry(

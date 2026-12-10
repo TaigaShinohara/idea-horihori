@@ -1,7 +1,12 @@
 import 'first_dig.dart';
 import 'models.dart';
 
-typedef _AnswerEvidence = ({String id, String text, String? field});
+typedef _AnswerEvidence = ({
+  String id,
+  String text,
+  String? field,
+  String question,
+});
 
 /// 本人の完全な回答だけを選択肢として渡し、AIの指定を原文に置き換える。
 class ReviewDraftGrounding {
@@ -180,7 +185,12 @@ class ReviewDraftGrounding {
       final field = isTrialAnswer || couldChangeMeaning
           ? null
           : _decisionField(answer, text, originalNote);
-      selected.add((id: 'a${index + 1}', text: text, field: field));
+      selected.add((
+        id: 'a${index + 1}',
+        text: text,
+        field: field,
+        question: answer.question,
+      ));
       remaining -= estimatedLength;
     }
     return ReviewDraftGrounding._(
@@ -202,23 +212,38 @@ class ReviewDraftGrounding {
     DateTime? now,
     Map<String, String> selection = const {},
   }) {
+    final used = <String>{};
     String resolve(String key) {
       final id = selection[key];
       for (final item in _evidence) {
         if (item.id == id && (item.field ?? 'openQuestions') == key) {
+          used.add(item.id);
           return item.text;
         }
       }
       return '';
     }
 
+    final what = resolve('what');
+    final who = resolve('who');
+    final why = resolve('why');
+    final how = resolve('how');
+    // 未確認のことの指定がなければ、どの欄にも入らなかった本人の回答を
+    // 質問と並べて残す。欄が決まらない回答を黙って落とさない。
+    final open = selection.containsKey('openQuestions')
+        ? resolve('openQuestions')
+        : [
+            for (final item in _evidence)
+              if (!used.contains(item.id)) _withQuestion(item),
+          ].join('\n');
+
     return PlanMemo(
-      what: resolve('what'),
-      who: resolve('who'),
-      why: resolve('why'),
-      how: resolve('how'),
+      what: what,
+      who: who,
+      why: why,
+      how: how,
       nextStep: _nextStep,
-      openQuestions: resolve('openQuestions'),
+      openQuestions: open,
       createdAt: now ?? DateTime.now(),
       version: version,
     );
@@ -303,6 +328,17 @@ class ReviewDraftGrounding {
       source: draft.source,
       input: draft.input,
     );
+  }
+
+  /// 回答を、どの質問への答えかが分かる1行にする。
+  static String _withQuestion(_AnswerEvidence item) {
+    final lines = item.question
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    if (lines.isEmpty) return item.text;
+    return '${lines.last} → ${item.text}';
   }
 
   bool _isPartOfExplicitStep(String text) =>

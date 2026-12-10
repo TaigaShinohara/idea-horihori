@@ -254,7 +254,8 @@ void main() {
       version: 1,
       reviewDraft: true,
     );
-    expect(fallback.openQuestions, '');
+    // 欄が決まらない回答も落とさず、質問つきで未確認のことに残す。
+    expect(fallback.openQuestions, 'どんな場面で使う？ → 通販で期限を知らず、注文メールを探した。');
     expect(fallback.nextStep, '');
     expect(fallback.ease, isNull);
   });

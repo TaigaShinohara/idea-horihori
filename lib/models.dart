@@ -881,19 +881,25 @@ String growthSemanticsLabel(GrowthStage stage, double value) =>
     '成長段階は${stage.label}、成長度は${(value.clamp(0.0, 1.0) * 100).round()}パーセント';
 
 /// 成長バー用の値 0.0–1.0（純ロジック）。％表示はしない前提の内部値。
+///
+/// 実際の進み具合より大きく見せない。
+/// - 回答は中身のあるものだけを数え、5件で半分（0.5）まで。
+///   「まだ分からない」だけでは伸ばさない。
+/// - 企画メモは5欄のうち書けた割合がそのまま値になり、全部書けたときだけ満ちる。
+/// - 2つのうち大きい方を使うので、メモを作っても前より縮まない。
 double growthValueFor(Idea idea) {
+  const seed = 0.08; // 種でも少しだけ見える
   final filled = idea.memos
       .where((memo) => memo.hasConfirmedDetails)
       .map((memo) => memo.filledFieldLabels.length)
       .fold(0, math.max);
-  if (filled > 0) {
-    // 保存の回数ではなく、企画メモの欄がどれだけ書けたかで満ちる。
-    // 版を重ねても欄が増えなければ伸びず、編集で欄が減っても過去の最大を保つ。
-    return 0.7 + 0.3 * (filled.clamp(1, 5) / 5);
-  }
-  if (idea.totalAnswers > 0) {
-    // 回答5件で芽の上限 0.65。
-    return 0.2 + 0.45 * (math.min(idea.totalAnswers, 5) / 5);
-  }
-  return 0.12; // 種でも少しだけ見える
+  final answered = idea.sessions
+      .expand((s) => s.answers)
+      .where((a) => a.substantiveAnswer.isNotEmpty)
+      .length;
+  final fromAnswers = seed + (0.5 - seed) * (math.min(answered, 5) / 5);
+  // 保存の回数ではなく、企画メモの欄がどれだけ書けたかで満ちる。
+  // 版を重ねても欄が増えなければ伸びず、編集で欄が減っても過去の最大を保つ。
+  final fromMemo = filled.clamp(0, 5) / 5;
+  return math.max(fromAnswers, fromMemo);
 }
