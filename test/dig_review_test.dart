@@ -6,6 +6,7 @@ import 'package:horihori/ai_backend.dart';
 import 'package:horihori/app_config.dart';
 import 'package:horihori/dev_brief.dart';
 import 'package:horihori/dig_mode.dart';
+import 'package:horihori/first_dig.dart';
 import 'package:horihori/models.dart';
 import 'package:horihori/screens/dig_screen.dart';
 import 'package:horihori/store.dart';
@@ -416,7 +417,10 @@ void main() {
     await tester.tap(find.text('ここまでをまとめる'));
     await tester.pump();
     expect(store.ai.gates, hasLength(1));
-    await tester.tap(find.text('定型で続ける'));
+    // 待ちが長引くと経過秒数と目安が出る。
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.textContaining('秒経過'), findsOneWidget);
+    await tester.tap(find.text('定型でまとめる'));
     await tester.pump();
     expect(store.ai.gates, hasLength(2));
     store.ai.gates.last.complete();
@@ -427,6 +431,32 @@ void main() {
     expect(find.text('企画メモを確認'), findsOneWidget);
     expect(idea.resumableSession!.reviewDraft, isNotNull);
     expect(find.text('生成を中止しました。続きから再開できます。'), findsNothing);
+  });
+
+  testWidgets('定型で続けると、次の質問もAIを待たずに定型で出る', (tester) async {
+    final store = _QuestionGatedStore();
+    await store.load();
+    final idea = await store.addIdea('定型の引き継ぎ', '端末内で使う');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
+    );
+    await tester.pump();
+    expect(store.ai.calls, [false]);
+    expect(find.text('定型で続ける'), findsOneWidget);
+
+    await tester.tap(find.text('定型で続ける'));
+    await tester.pumpAndSettle();
+    expect(store.ai.calls, [false, true]);
+
+    await tester.enterText(find.byType(TextField), '買い物から帰ったとき');
+    await tester.pump();
+    await tester.tap(find.text('答える'));
+    await tester.pumpAndSettle();
+    // 2問目はAIを待たせず、最初から定型で取りに行く。
+    expect(store.ai.calls, [false, true, true]);
+    expect(find.text('答える'), findsOneWidget);
   });
 }
 
@@ -463,6 +493,50 @@ class _GatedStore extends IdeaStore {
   _GatedStore() : super(secrets: FakeSecretStore());
 
   final ai = _GatedBackend();
+
+  @override
+  ResilientBackend backend() => ai;
+}
+
+/// AIで質問を作るときだけ止まり、定型なら即座に返すバックエンド。
+class _QuestionGatedBackend extends ResilientBackend {
+  _QuestionGatedBackend() : super(null);
+
+  final calls = <bool>[];
+
+  @override
+  Future<DigQuestion> nextQuestion({
+    required Idea idea,
+    required List<QaEntry> history,
+    DigStyle style = DigStyle.friend,
+    DigViewpoint viewpoint = DigViewpoint.none,
+    bool contrarianDue = false,
+    bool templateOnly = false,
+    List<QaEntry>? templateHistory,
+    FirstDigContext? firstDig,
+  }) {
+    calls.add(templateOnly);
+    if (!templateOnly) {
+      onPhase?.call(AiPhase.onDevice);
+      return Completer<DigQuestion>().future;
+    }
+    return super.nextQuestion(
+      idea: idea,
+      history: history,
+      style: style,
+      viewpoint: viewpoint,
+      contrarianDue: contrarianDue,
+      templateOnly: true,
+      templateHistory: templateHistory,
+      firstDig: firstDig,
+    );
+  }
+}
+
+class _QuestionGatedStore extends IdeaStore {
+  _QuestionGatedStore() : super(secrets: FakeSecretStore());
+
+  final ai = _QuestionGatedBackend();
 
   @override
   ResilientBackend backend() => ai;

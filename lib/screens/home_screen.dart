@@ -327,6 +327,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
       HapticFeedback.lightImpact();
       if (!mounted) return;
       final navigator = Navigator.of(context);
+      // シートの入力欄のフォーカスを外してから閉じる。残っていると
+      // 深掘り画面でキーボードが開いたままになり、最初の質問が隠れる。
+      FocusManager.instance.primaryFocus?.unfocus();
       if (ModalRoute.of(context)?.isCurrent == true) {
         navigator.pop();
       }
