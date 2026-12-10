@@ -413,7 +413,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '企 画 書',
+                      '企画メモ',
                       style: TextStyle(
                         fontSize: 12,
                         letterSpacing: 2,

@@ -170,7 +170,7 @@ void main() {
 
     testWidgets('キャッチコピーが見出しになり、入力欄は初期表示されない', (tester) async {
       await pumpPane(tester, idea: idea(), memo: memo());
-      expect(find.text('企 画 書'), findsOneWidget);
+      expect(find.text('企画メモ'), findsOneWidget);
       expect(find.text('キャッチコピー'), findsOneWidget);
       expect(find.text('観た直後の最高のシーンを、みんなで見つける。'), findsOneWidget);
       expect(find.text('映画の感想を共有するSNS'), findsOneWidget);
