@@ -70,6 +70,31 @@ void main() {
       );
     });
 
+    test('文の途中で切れた選択肢は使わない', () {
+      expect(
+        Prompts.parseChoices(
+          '{"choices":["毎日を楽しくしたい人が（推奨）","犬を飼っている家族","散歩が日課の会社員"]}',
+          questionId: 'who',
+        ),
+        ['犬を飼っている家族', '散歩が日課の会社員'],
+      );
+      expect(
+        Prompts.parseChoices(
+          '{"choices":["毎日の散歩を","記録が残るから","気持ちが軽くなる"]}',
+          questionId: 'why',
+        ),
+        isNull,
+      );
+      // 「も」「の」「ため」で終わる言い切りは残す。
+      expect(
+        Prompts.parseChoices(
+          '{"choices":["いつでも（推奨）","自分だけのもの","家族のため"]}',
+          questionId: 'why',
+        ),
+        ['いつでも（推奨）', '自分だけのもの', '家族のため'],
+      );
+    });
+
     test('ターゲットの選択肢プロンプトは人で書くよう指示する', () {
       final prompt = Prompts.fixedQuestionChoices(
         title: '散歩アプリ',
