@@ -822,6 +822,29 @@ void main() {
       expect(platform.lastCreateConfig?.schema, Prompts.nameCandidatesSchema);
     });
 
+    test('3問目以降の質問でも、質問文と選択肢の出力形式を渡す', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final platform = _CapturingPlatform(
+        availability: const OnDeviceAiAvailability(
+          status: ModelFeatureStatus.available,
+          reason: AvailabilityReason.ready,
+          message: 'ready',
+        ),
+        fixedTokenCount: 100,
+        responder: (prompt, history) => _qJson,
+      );
+      FlutterDeviceAiPlatform.instance = platform;
+      final backend = OnDeviceBackend(client: FlutterOnDeviceClient());
+
+      final question = await backend.nextQuestion(
+        idea: _idea(),
+        history: const [],
+      );
+      expect(question.choices, ['自分', '家族', 'みんな']);
+      expect(platform.lastCreateConfig?.responseFormat, ResponseFormat.json);
+      expect(platform.lastCreateConfig?.schema, Prompts.questionSchema);
+    });
+
     test('トークン計測が終わるまで生成を始めない', () async {
       final platform = _SlowCountPlatform();
       FlutterDeviceAiPlatform.instance = platform;

@@ -205,6 +205,23 @@ ${_historyText(history, budget)}
 ''';
   }
 
+  /// 次の質問（質問文と選択肢3つ）の出力形式。端末AIは形式を指定しないと、
+  /// 選択肢を質問文の中に番号付きで書いてしまい `choices` が欠けることがある。
+  static const questionSchema = {
+    'type': 'object',
+    'properties': {
+      'id': {'type': 'string'},
+      'text': {'type': 'string'},
+      'choices': {
+        'type': 'array',
+        'items': {'type': 'string'},
+        'minItems': 3,
+        'maxItems': 3,
+      },
+    },
+    'required': ['id', 'text', 'choices'],
+  };
+
   /// 固定質問（目指す体験／ターゲット）用の選択肢だけを生成させるプロンプト。
   /// 質問文はアプリ側で固定し、AI はメモと回答に即した選択肢3つを作る。
   static const choicesSchema = {
