@@ -56,6 +56,30 @@ void main() {
       expect(Prompts.parseChoices('{"choices":["a","a","b"]}'), ['a', 'b']);
     });
 
+    test('ターゲットの選択肢が人を指していなければ使わない', () {
+      const features = '{"choices":["散歩の記録をつける（推奨）","道を提案する","写真を残す"]}';
+      expect(Prompts.parseChoices(features, questionId: 'who'), isNull);
+      // 体験の質問には人の判定をかけない。
+      expect(Prompts.parseChoices(features, questionId: 'why'), hasLength(3));
+      expect(
+        Prompts.parseChoices(
+          '{"choices":["運動不足が気になる会社員（推奨）","犬を飼っている家族","道を提案する"]}',
+          questionId: 'who',
+        ),
+        ['運動不足が気になる会社員（推奨）', '犬を飼っている家族'],
+      );
+    });
+
+    test('ターゲットの選択肢プロンプトは人で書くよう指示する', () {
+      final prompt = Prompts.fixedQuestionChoices(
+        title: '散歩アプリ',
+        history: const [],
+        questionText: 'ターゲットは？',
+        questionId: 'who',
+      );
+      expect(prompt, contains('「使う人」を表す'));
+    });
+
     test('選択肢プロンプトは質問文と履歴と推奨の指示を含む', () {
       final prompt = Prompts.fixedQuestionChoices(
         title: '返品期限メモ',

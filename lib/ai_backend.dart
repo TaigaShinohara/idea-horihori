@@ -149,6 +149,7 @@ abstract class _GuidedRemoteBackend implements GuidedDigBackend {
           note: idea.note,
           history: history,
           questionText: fixed.text,
+          questionId: fixed.id,
           excludedChoices: excluded != null && excluded.id == fixed.id
               ? excluded.choices
               : const [],
@@ -156,7 +157,7 @@ abstract class _GuidedRemoteBackend implements GuidedDigBackend {
         ),
         Prompts.choicesSchema,
       );
-      final choices = Prompts.parseChoices(text);
+      final choices = Prompts.parseChoices(text, questionId: fixed.id);
       if (choices == null) throw badResponse;
       return DigQuestion(
         id: fixed.id,

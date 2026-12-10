@@ -225,11 +225,17 @@ ${_historyText(history, budget)}
     String note = '',
     required List<QaEntry> history,
     required String questionText,
+    String questionId = '',
     List<String> excludedChoices = const [],
     int budget = standardBudget,
     ConceptSet? conceptSet,
   }) {
     final conceptPart = _conceptBlock(conceptSet, budget);
+    final focusPart = switch (questionId) {
+      'who' => '\n- 選択肢は「使う人」を表す。「〜な人」「〜している人」のように人で書く。機能や体験の説明は書かない',
+      'why' => '\n- 選択肢は「使った人がどう感じるか・どうなれるか」を書く。機能名や作り方は書かない',
+      _ => '',
+    };
     final excludedPart = excludedChoices.isEmpty
         ? ''
         : '\n前回出した選択肢（${excludedChoices.join('／')}）とは違う選択肢にすること。';
@@ -242,15 +248,30 @@ ${_historyText(history, budget)}
 質問「$questionText」への回答の選択肢をちょうど3つ作ってください。条件:
 - ユーザーのメモと、これまでの回答すべてを踏まえる。具体的な内容に即した選択肢にする。ふわっとした一般論は禁止
 - 3つ目は発想を広げる選択肢にする
-- 最もおすすめの1つには、末尾に「（推奨）」を付ける
+- 最もおすすめの1つには、末尾に「（推奨）」を付ける$focusPart
 - $plainWordsLine$excludedPart
 出力はJSONのみ（コードフェンス禁止）:
 {"choices":["選択肢1（推奨）","選択肢2","選択肢3"]}
 ''';
   }
 
+  /// 「ターゲットは？」の選択肢が、人ではなく機能の説明になっていないかの目安。
+  /// 「道を提案する」のように動詞で終わり、人を表す語も含まないものを除く。
+  /// 「在宅ワーカー」のような名詞で終わるものは残す。
+  static final _personLike = RegExp(
+    r'人|者|層|ユーザー|自分|家族|親|子ども|子供|こども|学生|社員|チーム|仲間|'
+    r'夫婦|友人|友達|初心者|向け|世代|ママ|パパ|さん|ファン|愛好家|メンバー|お客',
+  );
+  static final _verbEnding = RegExp(r'[るすくうつぶむぐぬいた]$');
+
+  static bool _looksLikeFeature(String choice) {
+    final text = stripRecommendedMark(choice).trim();
+    return _verbEnding.hasMatch(text) && !_personLike.hasMatch(text);
+  }
+
   /// 選択肢だけの応答JSONを解釈する（固定質問用）。不正なら null。
-  static List<String>? parseChoices(String text) {
+  /// [questionId] が 'who' のときは、機能の説明になっている選択肢を除く。
+  static List<String>? parseChoices(String text, {String questionId = ''}) {
     final j = extractJson(text);
     if (j == null) return null;
     final rawChoices = j['choices'];
@@ -260,6 +281,7 @@ ${_historyText(history, budget)}
         .map((choice) => choice.trim())
         .where((s) => s.isNotEmpty)
         .where((s) => _safeText(s) && s.length <= maxChoiceLength)
+        .where((s) => questionId != 'who' || !_looksLikeFeature(s))
         .toSet()
         .take(3)
         .toList();

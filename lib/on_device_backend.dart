@@ -610,6 +610,7 @@ class OnDeviceBackend implements GuidedDigBackend {
           note: idea.note,
           history: history,
           questionText: fixed.text,
+          questionId: fixed.id,
           excludedChoices: excluded != null && excluded.id == fixed.id
               ? excluded.choices
               : const [],
@@ -617,7 +618,7 @@ class OnDeviceBackend implements GuidedDigBackend {
           conceptSet: idea.conceptSet,
         ),
         (text, _) {
-          final choices = Prompts.parseChoices(text);
+          final choices = Prompts.parseChoices(text, questionId: fixed.id);
           if (choices == null) return null;
           return DigQuestion(
             id: fixed.id,

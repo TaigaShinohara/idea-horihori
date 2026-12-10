@@ -35,13 +35,32 @@ void main() {
   group('成長段階判定', () {
     test('登録直後は種', () {
       expect(_idea().stage, GrowthStage.seed);
-      expect(_idea().growthValue, closeTo(0.12, 0.001));
+      expect(_idea().growthValue, closeTo(0.08, 0.001));
     });
     test('回答があれば芽', () {
       final idea = _idea(sessions: [_sessionWith(1)]);
       expect(idea.stage, GrowthStage.sprout);
-      expect(idea.growthValue, greaterThan(0.12));
-      expect(idea.growthValue, lessThan(0.7));
+      expect(idea.growthValue, greaterThan(0.08));
+      expect(idea.growthValue, lessThan(0.5));
+    });
+    test('回答だけでは半分まで。「まだ分からない」では伸びない', () {
+      expect(
+        _idea(sessions: [_sessionWith(9)]).growthValue,
+        closeTo(0.5, 0.001),
+      );
+      final undecided = DigSession(
+        id: 'u',
+        startedAt: DateTime(2026, 11, 20),
+        answers: const [
+          QaEntry(
+            questionId: 'q1',
+            question: 'Q1',
+            answer: 'まだ分からない',
+            undecided: true,
+          ),
+        ],
+      );
+      expect(_idea(sessions: [undecided]).growthValue, closeTo(0.08, 0.001));
     });
     test('メモがあれば実（メモ優先）', () {
       final idea = _idea(sessions: [_sessionWith(3)], memos: [_memo(1)]);
@@ -68,9 +87,15 @@ void main() {
         memos: [partial(1, how: 'h', next: 'n')],
       ).growthValue;
       final five = _idea(memos: [_memo(1)]).growthValue;
-      expect(one, closeTo(0.76, 0.001));
-      expect(three, closeTo(0.88, 0.001));
+      // 書けた割合がそのまま値になり、5欄すべてのときだけ満ちる。
+      expect(one, closeTo(0.2, 0.001));
+      expect(three, closeTo(0.6, 0.001));
       expect(five, closeTo(1.0, 0.001));
+      // 回答で伸びた分より、メモを作って縮むことはない。
+      expect(
+        _idea(sessions: [_sessionWith(5)], memos: [partial(1)]).growthValue,
+        closeTo(0.5, 0.001),
+      );
       // 後の版で欄が減っても、過去の最大を保つ。
       expect(
         _idea(memos: [_memo(1), partial(2)]).growthValue,
