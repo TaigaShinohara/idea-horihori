@@ -845,6 +845,59 @@ void main() {
       expect(platform.lastCreateConfig?.schema, Prompts.questionSchema);
     });
 
+    test('端末AIの質問文は最後の「？」までに整え、長い説明文は使わない', () async {
+      const longText =
+          '次に、どうやって思い出の味を記録するかに注目してみよう。'
+          '今のアイデアをさらに広げるために、次の方法の中から選んでみて。';
+      expect(Prompts.conciseQuestionText(longText), isNull);
+      expect(Prompts.conciseQuestionText('思い出の味をどう残したい？'), '思い出の味をどう残したい？');
+      expect(Prompts.conciseQuestionText('最初に作る画面は?'), '最初に作る画面は?');
+      expect(Prompts.conciseQuestionText('${'あ' * 80}？'), isNull);
+      // シミュレータで実際に返った、「？」の後ろに崩れた文字が付く応答。
+      expect(
+        Prompts.conciseQuestionText('思い出のノートをどう作る？」}```json {'),
+        '思い出のノートをどう作る？',
+      );
+      // 選択肢を番号付きで質問文に続けた応答。
+      expect(
+        Prompts.conciseQuestionText('最初にどんな材料を探す？\n1. 古いレシピ\n2. スーパー'),
+        '最初にどんな材料を探す？',
+      );
+      // 共通の解釈（S-03で200字まで許容）は変えない。
+      expect(
+        Prompts.parseQuestion(
+          '{"id":"q3","text":"$longText","choices":["A","B","C"]}',
+        ),
+        isNotNull,
+      );
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      var calls = 0;
+      final platform = _CapturingPlatform(
+        availability: const OnDeviceAiAvailability(
+          status: ModelFeatureStatus.available,
+          reason: AvailabilityReason.ready,
+          message: 'ready',
+        ),
+        fixedTokenCount: 100,
+        responder: (prompt, history) {
+          calls++;
+          return calls == 1
+              ? '{"id":"q3","text":"$longText","choices":["A","B","C"]}'
+              : '{"id":"q3","text":"思い出の味をどう残したい？」}","choices":["A","B","C"]}';
+        },
+      );
+      FlutterDeviceAiPlatform.instance = platform;
+      final backend = OnDeviceBackend(client: FlutterOnDeviceClient());
+
+      final question = await backend.nextQuestion(
+        idea: _idea(),
+        history: const [],
+      );
+      expect(question.text, '思い出の味をどう残したい？');
+      expect(calls, 2);
+    });
+
     test('トークン計測が終わるまで生成を始めない', () async {
       final platform = _SlowCountPlatform();
       FlutterDeviceAiPlatform.instance = platform;

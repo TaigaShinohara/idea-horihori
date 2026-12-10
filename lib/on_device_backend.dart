@@ -659,7 +659,17 @@ class OnDeviceBackend implements GuidedDigBackend {
         budget: budget,
         conceptSet: idea.conceptSet,
       ),
-      (text, _) => Prompts.parseQuestion(text),
+      (text, _) {
+        final question = Prompts.parseQuestion(text);
+        if (question == null) return null;
+        final concise = Prompts.conciseQuestionText(question.text);
+        if (concise == null) return null;
+        return DigQuestion(
+          id: question.id,
+          text: concise,
+          choices: question.choices,
+        );
+      },
       allowDownload: allowDownload,
       schema: (_) => Prompts.questionSchema,
     );

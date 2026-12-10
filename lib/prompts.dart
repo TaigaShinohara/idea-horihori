@@ -14,6 +14,9 @@ class Prompts {
 
   static const int maxTextLength = 500;
   static const int maxQuestionLength = 200;
+
+  /// 端末AIの質問文として使う長さの上限（[conciseQuestionText]）。
+  static const int maxAiQuestionLength = 80;
   static const int maxChoiceLength = 120;
   static const int standardBudget = 3200;
   static const int nanoBudget = 1550;
@@ -199,6 +202,7 @@ ${_historyText(history, budget)}
 - 回答の選択肢をちょうど3つ作る。3つ目は発想を広げる選択肢にする
 - 選択肢のうち最もおすすめの1つには、末尾に「（推奨）」を付ける
 - $plainWordsLine
+- 質問文は「？」で終わる1文にし、前置きや説明を付けず60字以内にする
 - 質問も選択肢も短く、日本語で$viewpointLine$contrarianLine
 出力はJSONのみ（コードフェンス禁止）:
 {"id":"q${history.length + 1}","text":"質問文","choices":["選択肢1（推奨）","選択肢2","選択肢3"]}
@@ -647,6 +651,22 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
       }
     }
     return null;
+  }
+
+  /// 端末AIの質問文を、画面に出せる短い問いに整える。使えなければ null。
+  /// 小さいモデルは「…決める？」}```json」のように「？」の後ろへ崩れた文字を
+  /// 付けたり、選択肢を番号付きで続けたりするため、最後の「？」までを使う。
+  /// 「次に…注目してみよう。…選んでみて。」のように「？」がないもの、
+  /// [maxAiQuestionLength] を超える長い説明文は使わない。[parseQuestion]
+  /// 自体の上限（S-03で200字へ緩和）は変えず、端末AIの出力にだけかける。
+  static String? conciseQuestionText(String text) {
+    final end = text.lastIndexOf(RegExp(r'[？?]'));
+    if (end < 0) return null;
+    final question = text.substring(0, end + 1).trim();
+    if (question.length <= 1 || question.length > maxAiQuestionLength) {
+      return null;
+    }
+    return question;
   }
 
   static DigQuestion? parseQuestion(String text) {

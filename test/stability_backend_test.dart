@@ -41,7 +41,7 @@ class _SlowOnDeviceClient implements OnDeviceTextClient {
   @override
   Future<String> generate(String prompt) async {
     generateCalls++;
-    return '{"id":"q1","text":"質問","choices":["A","B","C"]}';
+    return '{"id":"q1","text":"質問？","choices":["A","B","C"]}';
   }
 }
 
@@ -228,7 +228,7 @@ void main() {
             if (current == 1) {
               await session1Cancelled.future;
             }
-            return '{"id":"q2","text":"新しい質問","choices":["A","B","C"]}';
+            return '{"id":"q2","text":"新しい質問？","choices":["A","B","C"]}';
           },
         );
       });
@@ -259,7 +259,7 @@ void main() {
             code: 'error',
           ),
           onAsk: (_) async =>
-              '{"id":"q1","text":"日本語の質問","choices":["A","B","C"]}',
+              '{"id":"q1","text":"日本語の質問？","choices":["A","B","C"]}',
         ),
       );
       final backend = OnDeviceBackend(client: FlutterOnDeviceClient(ai: ai));
