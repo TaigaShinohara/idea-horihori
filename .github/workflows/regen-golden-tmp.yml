@@ -1,0 +1,24 @@
+name: regen golden tmp
+on:
+  push:
+    branches:
+      - claude/fix-reference-findings
+jobs:
+  regen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.9"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test test/ui_golden_test.dart --update-goldens --plain-name "ホーム（アイデアあり）"
+      - run: flutter test test/ui_golden_test.dart --update-goldens --plain-name "詳細"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goldens
+          path: |
+            test/goldens/home_with_ideas.png
+            test/goldens/detail.png
