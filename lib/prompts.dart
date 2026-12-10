@@ -269,8 +269,19 @@ ${_historyText(history, budget)}
     return _verbEnding.hasMatch(text) && !_personLike.hasMatch(text);
   }
 
+  /// 「毎日を楽しくしたい人が」のように、文の途中で切れた選択肢の目安。
+  /// 言い切りにならない助詞・接続で終わるものを除く。「いつでも」「家族のため」の
+  /// ような言い切りを誤って除かないよう、「も」「の」「ため」は対象にしない。
+  static final _truncatedEnding = RegExp(
+    r'(が|を|へ|や|から|ので|のに|けど|けれど|より|[、，,・…])$',
+  );
+
+  static bool _looksTruncated(String choice) =>
+      _truncatedEnding.hasMatch(stripRecommendedMark(choice).trim());
+
   /// 選択肢だけの応答JSONを解釈する（固定質問用）。不正なら null。
-  /// [questionId] が 'who' のときは、機能の説明になっている選択肢を除く。
+  /// 文の途中で切れた選択肢は除く。
+  /// [questionId] が 'who' のときは、機能の説明になっている選択肢も除く。
   static List<String>? parseChoices(String text, {String questionId = ''}) {
     final j = extractJson(text);
     if (j == null) return null;
@@ -281,6 +292,7 @@ ${_historyText(history, budget)}
         .map((choice) => choice.trim())
         .where((s) => s.isNotEmpty)
         .where((s) => _safeText(s) && s.length <= maxChoiceLength)
+        .where((s) => !_looksTruncated(s))
         .where((s) => questionId != 'who' || !_looksLikeFeature(s))
         .toSet()
         .take(3)
