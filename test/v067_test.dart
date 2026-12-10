@@ -56,6 +56,59 @@ void main() {
       expect(Prompts.parseChoices('{"choices":["a","a","b"]}'), ['a', 'b']);
     });
 
+    test('選択肢の先頭の番号・見出しを外し、（推奨）は末尾へ移す', () {
+      expect(
+        Prompts.cleanChoice('選択肢1（推奨）近所の人と連絡が取れなくなる'),
+        '近所の人と連絡が取れなくなる（推奨）',
+      );
+      expect(Prompts.cleanChoice('選択肢2 手渡し記録が消える'), '手渡し記録が消える');
+      expect(Prompts.cleanChoice('選択肢３：写真で残す'), '写真で残す');
+      expect(Prompts.cleanChoice('1. 写真で残す（推奨）'), '写真で残す（推奨）');
+      expect(Prompts.cleanChoice('②地図で見る'), '地図で見る');
+      expect(Prompts.cleanChoice('A) 地図で見る'), '地図で見る');
+      expect(Prompts.cleanChoice('・地図で見る'), '・地図で見る');
+      expect(Prompts.cleanChoice('- 地図で見る'), '地図で見る');
+      // 本文の数字や「選択肢」という語は残す
+      expect(Prompts.cleanChoice('1日1回だけ記録する'), '1日1回だけ記録する');
+      expect(Prompts.cleanChoice('3つの質問に答える'), '3つの質問に答える');
+      expect(Prompts.cleanChoice('1.5倍速く書ける'), '1.5倍速く書ける');
+      expect(Prompts.cleanChoice('選択肢を増やす'), '選択肢を増やす');
+      expect(Prompts.cleanChoice('A案を試す'), 'A案を試す');
+    });
+
+    test('問いの形の選択肢と番号付きの選択肢を、答えとして取り込まない', () {
+      expect(
+        Prompts.parseChoices(
+          '{"choices":["選択肢1（推奨）写真で残す","選択肢2 消える心配はないか？","選択肢3 地図で見る"]}',
+        ),
+        ['写真で残す（推奨）', '地図で見る'],
+      );
+      expect(
+        Prompts.parseChoices('{"choices":["共有できるか？","残せるか?","a"]}'),
+        isNull,
+      );
+      final q = Prompts.parseQuestion(
+        '{"id":"q2","text":"うまくいかない理由は？",'
+        '"choices":["選択肢1（推奨）連絡が取れない","選択肢2 記録が消えないか？","選択肢3 電波がない"]}',
+      );
+      expect(q?.choices, ['連絡が取れない（推奨）', '電波がない']);
+      expect(
+        Prompts.parseQuestion(
+          '{"id":"q2","text":"どうする？","choices":["共有できるか？","残せるか？","交換できるか？"]}',
+        ),
+        isNull,
+      );
+    });
+
+    test('質問と選択肢のプロンプトで、選択肢の形を指示する', () {
+      final prompt = Prompts.fixedQuestionChoices(
+        title: '散歩記録',
+        history: const [],
+        questionText: '誰に使ってほしい？',
+      );
+      expect(prompt, contains(Prompts.choiceFormLine));
+    });
+
     test('ターゲットの選択肢が人を指していなければ使わない', () {
       const features = '{"choices":["散歩の記録をつける（推奨）","道を提案する","写真を残す"]}';
       expect(Prompts.parseChoices(features, questionId: 'who'), isNull);
