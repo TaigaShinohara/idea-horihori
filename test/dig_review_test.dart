@@ -119,7 +119,7 @@ void main() {
     expect(idea.resumableSession!.pendingQuestion, isNull);
     await tapText(tester, 'ここまでをまとめる');
     expect(find.text('企画メモを確認'), findsOneWidget);
-    expect(find.text('定型'), findsOneWidget);
+    expect(find.text('用意した質問'), findsOneWidget);
     expect(idea.memos, isEmpty);
     await tapText(tester, '元メモと回答');
     expect(find.text('端末外に画像を送らない。'), findsOneWidget);
@@ -420,7 +420,7 @@ void main() {
     // 待ちが長引くと経過秒数と目安が出る。
     await tester.pump(const Duration(seconds: 6));
     expect(find.textContaining('秒経過'), findsOneWidget);
-    await tester.tap(find.text('定型でまとめる'));
+    await tester.tap(find.text('待たずにまとめる'));
     await tester.pump();
     expect(store.ai.gates, hasLength(2));
     store.ai.gates.last.complete();
@@ -444,9 +444,9 @@ void main() {
     );
     await tester.pump();
     expect(store.ai.calls, [false]);
-    expect(find.text('定型で続ける'), findsOneWidget);
+    expect(find.text('待たずに進む'), findsOneWidget);
 
-    await tester.tap(find.text('定型で続ける'));
+    await tester.tap(find.text('待たずに進む'));
     await tester.pumpAndSettle();
     expect(store.ai.calls, [false, true]);
 

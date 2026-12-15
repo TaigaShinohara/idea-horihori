@@ -20,7 +20,7 @@ class DevBriefScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('開発指示書'),
+          title: const Text('作るときのメモ'),
           backgroundColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
@@ -50,7 +50,7 @@ class DevBriefScreen extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 13),
                   ),
                   onPressed: () async {
-                    var message = '指示書をコピーしました';
+                    var message = '作るときのメモをコピーしました';
                     try {
                       await Clipboard.setData(ClipboardData(text: brief));
                       HapticFeedback.lightImpact();

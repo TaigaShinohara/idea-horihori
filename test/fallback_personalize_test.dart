@@ -49,8 +49,8 @@ void main() {
       expect(a[i].text, isNot(b[i].text));
       expect(a[i].text.endsWith(FallbackQuestions.questions[i].text), isTrue);
     }
-    // 直前の回答（形）を受けて問う。
-    expect(a[3].text, contains(a[2].choices.first));
+    // 題名があるときは、直前の回答を重ねて引用しない。
+    expect(a[3].text, isNot(contains(a[2].choices.first)));
   });
 
   test('最初の一歩の選択肢にタイトルが入り、急かす語はない', () async {
@@ -104,8 +104,18 @@ void main() {
     expect(line('まだ決めてない', undecided: true), '「タイトル」について');
     expect(line('😀!!'), '「タイトル」について');
     expect(line('とても長い回答がだらだらと続いていく文章で二十字を超えます'), '「タイトル」について');
-    expect(line('忙しい人。それ以外も'), '「タイトル」と「忙しい人」のことを考えながら');
-    expect(line('「引用」'), contains('『引用』'));
+    expect(line('忙しい人。それ以外も'), '「タイトル」について');
+    expect(line('「引用」'), '「タイトル」について');
+    expect(
+      FallbackQuestions.contextLine('「引用」のアプリ', const []),
+      contains('『引用』'),
+    );
+    expect(
+      FallbackQuestions.contextLine('', [
+        const QaEntry(questionId: 'who', question: 'q', answer: '忙しい人'),
+      ]),
+      '「忙しい人」を思い浮かべながら',
+    );
     expect(
       FallbackQuestions.contextLine('とても長いタイトルがここに入ってしまった場合の例です', const []),
       contains('…'),

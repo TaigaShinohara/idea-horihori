@@ -231,7 +231,7 @@ class _ConceptScreenState extends State<ConceptScreen>
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
                 Text(
-                  '「${idea.title}」の芯を決めます。保存したコンセプトとピラーは、これからの深掘りの質問とまとめに使われます。',
+                  '「${idea.title}」の芯を決めます。保存したコンセプトと柱は、これからの深掘りの質問とまとめに使われます。',
                   style: const TextStyle(fontSize: 14, height: 1.6),
                 ),
                 if (idea.memos.isEmpty && idea.conceptSet == null) ...[
@@ -310,7 +310,7 @@ class _ConceptScreenState extends State<ConceptScreen>
                   const SizedBox(height: 8),
                   for (var i = 0; i < 3; i++) ...[
                     Text(
-                      'コアピラー ${i + 1}',
+                      '柱 ${i + 1}',
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -318,7 +318,7 @@ class _ConceptScreenState extends State<ConceptScreen>
                     ),
                     const SizedBox(height: 8),
                     Semantics(
-                      label: 'コアピラー ${i + 1}',
+                      label: '柱 ${i + 1}',
                       child: TextField(
                         controller: _pillarControllers[i],
                         maxLines: 2,

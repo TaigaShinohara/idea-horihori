@@ -403,7 +403,7 @@ void main() {
       '過去の回',
       '企画メモ',
       'コンセプト',
-      'ピラー',
+      '柱',
     ]) {
       expect(gemini, contains(item), reason: 'Gemini: $item');
     }
@@ -425,7 +425,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final drive = textStartingWith('ドライブへ送る内容：');
-    for (final item in ['タイトル', '企画メモ', '元メモ', '質問と回答', 'コンセプト', 'ピラー']) {
+    for (final item in ['タイトル', '企画メモ', '元メモ', '質問と回答', 'コンセプト', '柱']) {
       expect(drive, contains(item), reason: 'Drive: $item');
     }
   });

@@ -163,7 +163,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('具体化率 0%'), findsOneWidget);
+      expect(find.textContaining('あと3問で企画メモにできます'), findsOneWidget);
       expect(find.text('答える'), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
@@ -318,12 +318,12 @@ void main() {
       // 「AI Studioで取得できます」の案内文は廃止（キー欄＋保存で伝わる）。
       expect(find.textContaining('Google AI Studio'), findsNothing);
       // 開示の詳細は常時表示せず、「送信内容の詳細」を開いたときだけ出す。
-      expect(find.textContaining('過去の企画メモ・コンセプトとコアピラーも送ります'), findsNothing);
+      expect(find.textContaining('過去の企画メモ・コンセプトと3つの柱も送ります'), findsNothing);
       await tester.ensureVisible(find.text('送信内容の詳細'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('送信内容の詳細'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('過去の企画メモ・コンセプトとコアピラーも送ります'), findsOneWidget);
+      expect(find.textContaining('過去の企画メモ・コンセプトと3つの柱も送ります'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).first, 'test-api-key-123');
       await tester.ensureVisible(find.text('保存する'));

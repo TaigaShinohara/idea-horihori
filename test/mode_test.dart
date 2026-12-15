@@ -249,10 +249,10 @@ void main() {
   });
 
   group('R-02 / R-04 生成元ラベルと定型落ち理由', () {
-    test('AnswerSource ラベルが 端末AI / クラウドAI / 定型 に統一されている', () {
+    test('AnswerSource ラベルが 端末AI / クラウドAI / 用意した質問 に統一されている', () {
       expect(AnswerSource.onDevice.label, '端末AI');
       expect(AnswerSource.remote.label, 'クラウドAI');
-      expect(AnswerSource.local.label, '定型');
+      expect(AnswerSource.local.label, '用意した質問');
     });
 
     test('fallbackReasonFor が状態に応じて適切な理由を返す', () {

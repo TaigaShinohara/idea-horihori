@@ -426,13 +426,8 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.dragUntilVisible(
-        find.text('Google Workspace'),
-        find.byType(ListView),
-        const Offset(0, -100),
-      );
-      expect(find.text('Google Workspace'), findsOneWidget);
-      expect(find.textContaining('未設定（セットアップ待ち）'), findsOneWidget);
+      expect(find.text('Google Workspace'), findsNothing);
+      expect(find.textContaining('未設定（セットアップ待ち）'), findsNothing);
       expect(find.text('Googleでサインイン'), findsNothing);
     });
 
@@ -507,7 +502,7 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Googleドキュメントで開く'), findsNothing);
-      expect(find.text('指示書', skipOffstage: false), findsOneWidget);
+      expect(find.text('作るときのメモ', skipOffstage: false), findsOneWidget);
     });
 
     testWidgets('詳細: 送信が成功すると完了ダイアログが出る', (tester) async {

@@ -374,7 +374,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
               _backend.lastChatGptError?.message ??
               _backend.lastRemoteError?.message ??
               reason?.message ??
-              'AIでの聞き直しができませんでした。このまま定型で続けられます。';
+              'AIでの聞き直しができませんでした。このまま質問を続けられます。';
         });
         return;
       }
@@ -1008,8 +1008,12 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     final canSummarize = canSummarizeSession(_session);
     final displaySource = _question?.source ?? _backend.lastSource;
     final fallbackReason = _currentFallbackReason();
+    final visibleFallback =
+        fallbackReason != null && fallbackReason.shownOnQuestion
+        ? fallbackReason
+        : null;
     final showSettingsButton =
-        (fallbackReason != null && fallbackReason.suggestsSettings) ||
+        (visibleFallback != null && visibleFallback.suggestsSettings) ||
         _backend.lastRemoteError == GeminiFailure.invalidKey ||
         _backend.lastChatGptError != null;
     final showOneTimeGuide =
@@ -1186,13 +1190,15 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                                         CrossAxisAlignment.stretch,
                                     children: [
                                       Text(
-                                        '具体化率 ${concretenessLabel(done)}　${done < minAnswersToSummarize
-                                            ? 'あと${minAnswersToSummarize - done}問で企画メモにできます'
+                                        done < minAnswersToSummarize
+                                            ? idea.memos.isNotEmpty
+                                                  ? 'あと${minAnswersToSummarize - done}問で、次の企画メモにできます'
+                                                  : 'あと${minAnswersToSummarize - done}問で企画メモにできます'
                                             : concretenessPercent(done) >= 100
                                             ? 'この先も深掘りできます'
-                                            : '企画メモにできるラインに到達しています'}',
+                                            : '企画メモにできるラインに到達しています',
                                         style: TextStyle(
-                                          fontSize: 12,
+                                          fontSize: 13,
                                           color: muted,
                                         ),
                                       ),
@@ -1208,7 +1214,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                                 key: const ValueKey('dig-content'),
                                 child: _contentSliver(
                                   reduceMotion: reduceMotion,
-                                  fallbackReason: fallbackReason,
+                                  fallbackReason: visibleFallback,
                                   showSettingsButton: showSettingsButton,
                                   canRetryAi: canRetryAi,
                                   displaySource: displaySource,
@@ -1265,7 +1271,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                   const SizedBox(height: 8),
                   TextButton(
                     onPressed: _useTemplate,
-                    child: Text(_summarizing ? '定型でまとめる' : '定型で続ける'),
+                    child: Text(_summarizing ? '待たずにまとめる' : '待たずに進む'),
                   ),
                 ],
               ],
@@ -1496,6 +1502,7 @@ class ChoiceRow extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      excludeSemantics: true,
       child: Material(
         color: selected ? accentTonalFill(context) : barTrackColor(context),
         borderRadius: BorderRadius.circular(16),

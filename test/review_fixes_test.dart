@@ -311,14 +311,9 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.dragUntilVisible(
-        find.text('Google Workspace'),
-        find.byType(ListView),
-        const Offset(0, -120),
-      );
-
-      // v0.6.6: 準備中の間は説明文を出さず、状態1行（準備中）だけにする。
-      expect(find.text('準備中'), findsOneWidget);
+      // 連携が入っていないビルドでは、準備中の行も出さない。
+      expect(find.text('Google Workspace'), findsNothing);
+      expect(find.text('準備中'), findsNothing);
       expect(find.text('Googleでサインイン'), findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;
