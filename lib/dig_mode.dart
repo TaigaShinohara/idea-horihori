@@ -132,33 +132,43 @@ extension DigModeKindX on DigModeKind {
 /// 深掘り画面で1行開示し、必要に応じて設定画面へ案内するために使う。
 enum FallbackReason {
   onDeviceNeedsDownload(
-    '端末AIは未準備のため定型で進めています。設定から準備できます。',
+    'この端末のAIは、まだ準備できていません。設定から準備できます。質問はこのまま進められます。',
     suggestsSettings: true,
   ),
   noRemoteKey(
-    'このまま定型質問で進められます。AIを使う場合は設定から追加できます。',
-    suggestsSettings: true,
+    'このアプリの質問で進められます。',
+    suggestsSettings: false,
   ),
   remoteConsentOff(
-    'クラウド送信がオフのため定型で進めています。設定からオンにできます。',
+    'クラウドへの送信はオフです。質問はこのまま進められます。使うときは設定からオンにできます。',
     suggestsSettings: true,
   ),
   remoteFailed(
-    'AIに接続できなかったため定型で進めています。',
+    'AIにつながらなかったので、このアプリの質問で進めています。',
     suggestsSettings: false,
   ),
   onDeviceUnavailable(
-    'このまま定型質問で進められます。AIを使う場合は設定から追加できます。',
-    suggestsSettings: true,
+    'このアプリの質問で進められます。',
+    suggestsSettings: false,
   ),
   manualTemplate(
-    '定型質問で進めています。',
+    'このアプリの質問で進めています。',
     suggestsSettings: false,
   );
 
   const FallbackReason(this.message, {required this.suggestsSettings});
   final String message;
   final bool suggestsSettings;
+
+  /// 最初からこのアプリの質問で進むのは、故障ではない。
+  /// その理由は質問の下に出さない（設定へ誘導しない）。
+  bool get shownOnQuestion => switch (this) {
+    FallbackReason.onDeviceNeedsDownload ||
+    FallbackReason.remoteConsentOff ||
+    FallbackReason.remoteFailed ||
+    FallbackReason.manualTemplate => true,
+    FallbackReason.noRemoteKey || FallbackReason.onDeviceUnavailable => false,
+  };
 }
 
 /// 現在の設定・失敗状態から定型モードの理由を判定する純関数（R-04）。

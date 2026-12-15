@@ -44,7 +44,7 @@ void main() {
 
   testWidgets('初回: 端末AIが使えないなら定型で使えると伝え、クラウドAIは畳まれる', (t) async {
     await open(t, await store());
-    expect(find.text('現在：定型モード（設定なしでも使えます）'), findsOneWidget);
+    expect(find.text('現在：設定なしで使えます'), findsOneWidget);
     expect(find.textContaining('AIなしでも使えます'), findsOneWidget);
     expect(find.text('任意・未設定'), findsOneWidget);
     expect(find.text('APIキー'), findsNothing);

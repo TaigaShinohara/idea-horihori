@@ -265,13 +265,13 @@ void main() {
     await tester.pumpWidget(_host(() => DigScreen(store: store, idea: idea)));
     await tester.tap(find.text('open'));
     await _settle(tester);
-    expect(find.textContaining('具体化率 0%'), findsOneWidget);
+    expect(find.textContaining('あと3問で企画メモにできます'), findsOneWidget);
     await _tapVisible(tester, find.byType(ChoiceRow).first);
     await _settle(tester);
     // 「答える」を押さなくても1問ぶん進む。
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
     await tester.pump();
-    expect(find.textContaining('具体化率 15%'), findsOneWidget);
+    expect(find.textContaining('あと2問で企画メモにできます'), findsOneWidget);
   });
 
   testWidgets('深掘り: 「まだ分からない」は最初の2問を過ぎても出る', (tester) async {
@@ -287,7 +287,7 @@ void main() {
     // 「分からない」は具体化率に数えない。
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
     await tester.pump();
-    expect(find.textContaining('具体化率 0%'), findsOneWidget);
+    expect(find.textContaining('あと3問で企画メモにできます'), findsOneWidget);
   });
 
   testWidgets('選択肢は長い文でも見切れず全文が表示される', (tester) async {
@@ -475,7 +475,7 @@ void main() {
     testWidgets('入力欄に読み上げ用の名前がある', (tester) async {
       final semantics = tester.ensureSemantics();
       await open(tester);
-      for (final (index, name) in [(0, 'コンセプト'), (1, 'コアピラー 1')]) {
+      for (final (index, name) in [(0, 'コンセプト'), (1, '柱 1')]) {
         expect(
           tester.getSemantics(find.byType(EditableText).at(index)).label,
           contains(name),
@@ -547,7 +547,7 @@ void main() {
       await open(tester);
       expect(_fieldText(tester, 0), '消さない1行');
       expect(_fieldText(tester, 1), '消さないメモ');
-      await tester.tap(find.text('ストックする'));
+      await tester.tap(find.text('保存する'));
       await _settle(tester);
       await open(tester);
       expect(_fieldText(tester, 0), isEmpty);
@@ -576,7 +576,7 @@ void main() {
       await tester.enterText(find.byType(TextField).first, '保存中');
       await tester.pump();
       store.addGate = Completer<void>();
-      await tester.tap(find.text('ストックする'));
+      await tester.tap(find.text('保存する'));
       await tester.pump();
       await tester.fling(find.text('保存中…'), const Offset(0, 500), 2000);
       await _settle(tester);

@@ -13,7 +13,7 @@
 
 ## 署名
 
-Androidの debug / release は、このアプリ専用の鍵で署名する。鍵がない、または指紋が違う場合はビルドが止まる。Play App Signing を使う予定で、その場合この鍵はアップロード鍵になる。
+Androidの debug / release は、鍵があるときこのアプリ専用の鍵で署名する。指紋が違う鍵がある場合はビルドが止まる。鍵ファイルが無いときだけ debug 署名でビルドする（鍵は作らない。ストア提出では、鍵があるとき今までどおりその鍵を使う）。Play App Signing を使う予定で、その場合この鍵はアップロード鍵になる。
 
 - 証明書 SHA-256: `dcd747782c03261bfba982b1ad34694f5f89c104c3e0e8c759134acfb4027bcd`
 - 1Password: `Developer` 保管庫の「idea-horihori / Android署名 / 現役」

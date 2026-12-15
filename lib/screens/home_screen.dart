@@ -368,11 +368,19 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              tooltip: '閉じる',
+              onPressed: _saving ? null : () => Navigator.pop(context),
+              icon: const Icon(Icons.close),
+            ),
+          ),
           TextField(
             controller: _title,
             autofocus: true,
             enabled: !_saving,
-            maxLines: 1,
+            maxLines: 2,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _save(),
             style: const TextStyle(fontSize: 17),
@@ -406,7 +414,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                   onPressed: _saving || _title.text.trim().isEmpty
                       ? null
                       : () => _save(),
-                  child: Text(_saving && !_savingDig ? '保存中…' : 'ストックする'),
+                  child: Text(_saving && !_savingDig ? '保存中…' : '保存する'),
                 ),
               ),
               const SizedBox(width: 10),

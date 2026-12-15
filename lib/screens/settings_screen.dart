@@ -394,7 +394,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (widget.store.hasRemoteKey && widget.store.remoteConsent) {
       return '現在：Gemini APIが利用できます';
     }
-    return '現在：定型モード（設定なしでも使えます）';
+    return '現在：設定なしで使えます';
   }
 
   /// 要約の直下に出す「次にすること」。優先順は [_currentAiSummary] と揃える。
@@ -565,16 +565,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ),
                         ],
                       ),
-                      // 利用できるときは要約の一文で足りる。端末側の英語の
-                      // 状態文（"... are ready." 等）はそのまま出さない。
-                      if (_diagnosis != null &&
-                          _diagnosis!.status != OnDeviceStatus.available &&
-                          _diagnosis!.message.isNotEmpty) ...[
-                        Text(
-                          _diagnosis!.message,
-                          style: TextStyle(fontSize: 12, color: muted),
-                        ),
-                      ],
+                      // プラグインの英文は、ここには出さない。詳しい状態は下の
+                      // 「詳細・動作確認」にだけ置く。
                       if (_preparingNano) ...[
                         const SizedBox(height: 12),
                         LinearProgressIndicator(value: _progress),
@@ -633,8 +625,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                           onPressed: nanoBusy ? null : _verifyNano,
                           child: const Text('質問を試す'),
                         ),
-                      ] else if (_diagnosis != null) ...[
-                        // 診断・テストの正本はこのカード（詳細タイルと二重表示しない）。
+                      ] else if (_diagnosis?.status == OnDeviceStatus.available) ...[
+                        // 動く端末だけ、試しの質問をこのカードに置く。
+                        // 使えない端末では出さない（押せない機能に見えないように）。
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(
@@ -825,7 +818,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     alignment: Alignment.centerLeft,
                                     child: Text(
                                       'Gemini APIの送信内容の詳細：生成の内容に応じて、元メモ・質問と回答（過去の回を含む）・'
-                                      '過去の企画メモ・コンセプトとコアピラーも送ります。',
+                                      '過去の企画メモ・コンセプトと3つの柱も送ります。',
                                       style: TextStyle(
                                         fontSize: 13,
                                         color: muted,
@@ -844,40 +837,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ),
                 ),
                 const SizedBox(height: 16),
-                // 3. Google Workspace（v0.5.0: 企画メモを Google ドキュメント化）
-                // 未設定・準備中の間は説明文を出さず状態1行だけにする（ノイズ削減）。
-                // 説明・開示・操作は、使える状態になって初めて出す。
-                if (_iosGooglePreparing || !_google.isConfigured)
-                  GlassCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.description_outlined,
-                          size: 18,
-                          color: accentText,
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text(
-                            'Google Workspace',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          _iosGooglePreparing ? '準備中' : '未設定（セットアップ待ち）',
-                          style: TextStyle(fontSize: 13, color: muted),
-                        ),
-                      ],
-                    ),
-                  )
-                else
+                // Googleドキュメントは、連携が入ったビルドだけ出す。
+                // 未設定の「セットアップ待ち」は、初めての人には壊れているように見える。
+                if (_google.isConfigured && !_iosGooglePreparing)
                   GlassCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -902,7 +864,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ),
                         const SizedBox(height: 6),
                         Text(
-                          'ドライブへ送る内容：タイトル・企画メモ・元メモ・質問と回答・コンセプトとコアピラー。'
+                          'ドライブへ送る内容：タイトル・企画メモ・元メモ・質問と回答・コンセプトと3つの柱。'
                           '企画メモの画面で送信を操作したときだけ、あなたのGoogleドライブに保存します。',
                           style: TextStyle(
                             fontSize: 13,
@@ -1010,6 +972,21 @@ class _SettingsScreenState extends State<SettingsScreen>
                           // v0.5.2: 生成が失敗したとき、ネイティブ例外の理由を
                           // 診断で追えるよう保全した詳細をここにだけ出す
                           // （ユーザー向け文面には生メッセージを出さない）。
+                          if (_diagnosis?.message.isNotEmpty == true) ...[
+                            const SizedBox(height: 10),
+                            const Text(
+                              '端末AIの詳しい状態',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _diagnosis!.message,
+                              style: TextStyle(fontSize: 12, color: muted),
+                            ),
+                          ],
                           if (_nano.lastGenerationErrorDetail
                               case final detail?) ...[
                             const SizedBox(height: 10),

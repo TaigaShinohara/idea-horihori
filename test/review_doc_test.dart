@@ -228,8 +228,9 @@ void main() {
         memo: memo(catchCopy: ''),
         onChanged: (m) => changed = m,
       );
-      expect(find.text('キャッチコピーを書く'), findsOneWidget);
-      await tester.tap(find.text('キャッチコピーを書く'));
+      expect(find.text('映画SNS'), findsOneWidget);
+      expect(find.text('キャッチコピーを足す'), findsOneWidget);
+      await tester.tap(find.text('キャッチコピーを足す'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '新しいキャッチ');
       expect(changed?.catchCopy, '新しいキャッチ');

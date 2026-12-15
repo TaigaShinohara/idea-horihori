@@ -281,17 +281,19 @@ class FallbackQuestions {
     return '${String.fromCharCodes(runes.take(max))}…';
   }
 
-  /// 質問の前に置く1行。題名と、直前の本人の回答を1つだけ引用する。
+  /// 質問の前に置く1行。題名があれば題名だけを短く引用する。
+  /// 題名が使えないときだけ、直前の回答を1つ引用する。
   static String contextLine(String title, List<QaEntry> history) {
     final t = _clip(title, 16, ellipsis: true);
+    if (t != null) return '「$t」について';
     String? last;
     for (var i = history.length - 1; i >= 0; i--) {
       if (history[i].substantiveAnswer.isEmpty) continue;
       last = _clip(history[i].substantiveAnswer, 20);
       break;
     }
-    if (t == null) return last == null ? '' : '「$last」を思い浮かべながら';
-    return last == null ? '「$t」について' : '「$t」と「$last」のことを考えながら';
+    if (last == null) return '';
+    return '「$last」を思い浮かべながら';
   }
 
   /// 定型経路で出す質問を、アイデアの中身に合わせて個別化する。

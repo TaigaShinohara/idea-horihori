@@ -279,7 +279,7 @@ void main() {
         await tester.pumpWidget(_wrapApp(SettingsScreen(store: store)));
         await tester.pumpAndSettle();
 
-        expect(find.text('現在：定型モード（設定なしでも使えます）'), findsOneWidget);
+        expect(find.text('現在：設定なしで使えます'), findsOneWidget);
         expect(find.text('ChatGPTでサインイン'), findsNothing);
         expect(find.textContaining('削除を確認できませんでした'), findsOneWidget);
         secrets.failLegacyDelete = false;
@@ -428,7 +428,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('設定を開く'), findsOneWidget);
+        expect(find.text('設定を開く'), findsNothing);
+        expect(find.byTooltip('AI設定'), findsOneWidget);
         final semantics = tester.ensureSemantics();
         try {
           await tester.pump();

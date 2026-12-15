@@ -8,24 +8,30 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// 専用署名鍵（.local/、git 管理外）。無い・指紋が違う場合はビルドを止める。
-// 復元手順は README の「署名」を参照。
+// 専用署名鍵（.local/、git 管理外）。復元手順は README の「署名」。
+// 鍵があるときは指紋を確認し、今までどおりその鍵で署名する。
+// 鍵ファイルが無いときだけ debug 署名に落とす。鍵は作らない。
 val keyRoot = rootProject.projectDir.parentFile
 val keystoreFile = keyRoot.resolve(".local/idea-horihori.keystore")
 val propsFile = keyRoot.resolve(".local/signing.properties")
-if (!keystoreFile.isFile || !propsFile.isFile) {
-    throw GradleException("Refusing to build: signing key not found. Restore it from 1Password.")
+val hasPersistentKey = keystoreFile.isFile && propsFile.isFile
+val signingProps = if (hasPersistentKey) {
+    Properties().apply { propsFile.inputStream().use { load(it) } }
+} else {
+    null
 }
-val signingProps = Properties().apply { propsFile.inputStream().use { load(it) } }
-val expectedCertSha256 = "dcd747782c03261bfba982b1ad34694f5f89c104c3e0e8c759134acfb4027bcd"
-val actualCertSha256 = KeyStore.getInstance("PKCS12").run {
-    keystoreFile.inputStream().use { load(it, signingProps.getProperty("storePassword").toCharArray()) }
-    val cert = getCertificate(signingProps.getProperty("keyAlias"))
-        ?: throw GradleException("Refusing to build: signing key alias not found.")
-    MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
-}
-if (actualCertSha256 != expectedCertSha256) {
-    throw GradleException("Refusing to build: signing certificate is $actualCertSha256, expected $expectedCertSha256.")
+if (hasPersistentKey) {
+    val props = signingProps!!
+    val expectedCertSha256 = "dcd747782c03261bfba982b1ad34694f5f89c104c3e0e8c759134acfb4027bcd"
+    val actualCertSha256 = KeyStore.getInstance("PKCS12").run {
+        keystoreFile.inputStream().use { load(it, props.getProperty("storePassword").toCharArray()) }
+        val cert = getCertificate(props.getProperty("keyAlias"))
+            ?: throw GradleException("Refusing to build: signing key alias not found.")
+        MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
+    }
+    if (actualCertSha256 != expectedCertSha256) {
+        throw GradleException("Refusing to build: signing certificate is $actualCertSha256, expected $expectedCertSha256.")
+    }
 }
 
 android {
@@ -70,17 +76,22 @@ android {
     }
 
     signingConfigs {
-        create("persistent") {
-            storeFile = keystoreFile
-            storePassword = signingProps.getProperty("storePassword")
-            keyAlias = signingProps.getProperty("keyAlias")
-            keyPassword = signingProps.getProperty("keyPassword")
+        if (hasPersistentKey) {
+            val props = signingProps!!
+            create("persistent") {
+                storeFile = keystoreFile
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("persistent")
+            if (hasPersistentKey) {
+                signingConfig = signingConfigs.getByName("persistent")
+            }
         }
         release {
             // v0.5.3: R8 を明示的に無効化する。Flutter Gradle プラグインが
@@ -91,7 +102,11 @@ android {
             // 詳細: docs/ONDEVICE_NPE_INVESTIGATION.md
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = signingConfigs.getByName("persistent")
+            signingConfig = if (hasPersistentKey) {
+                signingConfigs.getByName("persistent")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

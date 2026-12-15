@@ -166,9 +166,12 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       label: text,
       child: Row(
         children: [
-          Icon(Icons.add, size: 18, color: muted),
-          const SizedBox(width: 6),
-          Text(text, style: TextStyle(fontSize: 15, color: muted)),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 14, height: 1.5, color: muted),
+            ),
+          ),
         ],
       ),
     );
@@ -274,7 +277,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       } else {
         children.addAll([
           const SizedBox(height: 10),
-          _emptyTile(keyName: 'catch', field: _catch, text: 'キャッチコピーを書く'),
+          _emptyTile(keyName: 'catch', field: _catch, text: 'キャッチコピーを足す'),
         ]);
       }
       return Column(
@@ -282,10 +285,29 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
         children: children,
       );
     }
-    // コンセプト未設定なら、キャッチコピーが企画の顔になる。
+    // コンセプトもキャッチコピーも無いときは、本人の題名を顔にする。
+    // 空の「書いて」が最初に来ると、まとめたあとに宿題に見える。
     if (_editing == 'catch') return _input('キャッチコピー', _catch);
     if (catchText.isEmpty) {
-      return _emptyTile(keyName: 'catch', field: _catch, text: 'キャッチコピーを書く');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              widget.idea.title,
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                height: 1.45,
+                color: accent,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _emptyTile(keyName: 'catch', field: _catch, text: 'キャッチコピーを足す'),
+        ],
+      );
     }
     return _tappable(
       keyName: 'catch',
@@ -320,7 +342,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     }
     final text = _what.controller.text.trim();
     if (text.isEmpty) {
-      return _emptyTile(keyName: 'what', field: _what, text: '何を作るかを書く');
+      return _emptyTile(keyName: 'what', field: _what, text: '何を作るか（空欄）');
     }
     return _tappable(
       keyName: 'what',
@@ -344,7 +366,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     }
     final text = _nextStep.controller.text.trim();
     if (text.isEmpty) {
-      return _emptyTile(keyName: 'step', field: _nextStep, text: '次の一歩を書く');
+      return _emptyTile(keyName: 'step', field: _nextStep, text: '次の一歩（空欄）');
     }
     return Semantics(
       button: true,
@@ -420,12 +442,17 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                         color: muted,
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     if (widget.memo.source case final source?)
-                      Text(
-                        source.label,
-                        style: TextStyle(fontSize: 13, color: muted),
-                      ),
+                      Expanded(
+                        child: Text(
+                          source.label,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(fontSize: 13, color: muted),
+                        ),
+                      )
+                    else
+                      const Spacer(),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -439,21 +466,21 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                   keyName: 'who',
                   field: _who,
                   label: '誰に',
-                  emptyText: '誰に届けるかを書く',
+                  emptyText: '誰に（空欄）',
                 ),
                 const SizedBox(height: 18),
                 _section(
                   keyName: 'why',
                   field: _why,
                   label: 'なぜ',
-                  emptyText: 'なぜ作るのかを書く',
+                  emptyText: 'なぜ（空欄）',
                 ),
                 const SizedBox(height: 18),
                 _section(
                   keyName: 'how',
                   field: _how,
                   label: 'どうやって',
-                  emptyText: 'どうやって実現するかを書く',
+                  emptyText: 'どうやって（空欄）',
                 ),
                 const SizedBox(height: 22),
                 _nextStepCard(),
@@ -465,7 +492,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                     keyName: 'open',
                     field: _openQuestions,
                     label: '未確認のこと',
-                    emptyText: '未確認のことを書く',
+                    emptyText: '未確認（空欄）',
                     mutedBody: true,
                   ),
                 ] else ...[
@@ -473,7 +500,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                   _emptyTile(
                     keyName: 'open',
                     field: _openQuestions,
-                    text: '未確認のことを書く',
+                    text: '未確認（空欄）',
                   ),
                 ],
                 if (widget.memo.input case final input?) ...[

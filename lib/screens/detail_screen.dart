@@ -568,7 +568,7 @@ class _DetailScreenState extends State<DetailScreen> {
                             Icons.description_outlined,
                             size: 18,
                           ),
-                          label: const Text('指示書'),
+                          label: const Text('作るときのメモ'),
                         ),
                         TextButton.icon(
                           style: _quietActionStyle(context),
@@ -1156,7 +1156,7 @@ class _OldMemoTileState extends State<_OldMemoTile> {
                     MemoInputView(input: input, idea: widget.idea),
                     TextButton(
                       onPressed: widget.onOpenBrief,
-                      child: const Text('この版の指示書'),
+                      child: const Text('この版のメモ'),
                     ),
                   ],
                 ],
@@ -1305,7 +1305,7 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
     }
     if (source != AnswerSource.local) return null;
     if (_backend.lastOnDeviceFailed || _backend.lastOnDeviceError != null) {
-      return '端末AIで生成できなかったため、定型で候補を作成しました。';
+      return '端末のAIでは作れなかったので、用意した候補を出しました。';
     }
     return null;
   }
@@ -1400,11 +1400,14 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     if (!waiting && source != null)
-                      Text(
-                        source.label,
-                        style: TextStyle(fontSize: 13, color: muted),
+                      Expanded(
+                        child: Text(
+                          source.label,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(fontSize: 13, color: muted),
+                        ),
                       ),
                   ],
                 ),
@@ -1422,7 +1425,7 @@ class _NameCandidatesSheetState extends State<_NameCandidatesSheet>
                     alignment: Alignment.centerRight,
                     child: TextButton(
                       onPressed: () => _generate(templateOnly: true),
-                      child: const Text('定型で続ける'),
+                      child: const Text('待たずに続ける'),
                     ),
                   ),
                 ] else if (snapshot.error is AiCancelled) ...[
