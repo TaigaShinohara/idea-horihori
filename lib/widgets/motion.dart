@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 const Duration kMotionFast = Duration(milliseconds: 150);
 const Duration kMotionBase = Duration(milliseconds: 250);
 const Duration kMotionSlow = Duration(milliseconds: 350);
-const Duration kSoundprintDuration = Duration(milliseconds: 850);
+const Duration kSoundprintDuration = Duration(milliseconds: 3200);
 
 /// 退場は入場の 0.7 倍（最短 100ms 目安）。
 Duration motionExit(Duration enter) =>

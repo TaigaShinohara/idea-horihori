@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import 'motion.dart';
 
-/// 保存済みのIDだけで輪郭と色を固定する。タイトル変更や再起動でも同じ形。
+/// IDで基本形と色を固定し、回答の文字列で輪郭に変化を加える。
 class Soundprint extends StatelessWidget {
   const Soundprint({
     super.key,
@@ -13,12 +13,14 @@ class Soundprint extends StatelessWidget {
     this.height = 140,
     this.animate = false,
     this.digging = false,
+    this.celebrate = false,
   });
 
   final Idea? idea;
   final double height;
   final bool animate;
   final bool digging;
+  final bool celebrate;
 
   @override
   Widget build(BuildContext context) {
@@ -34,32 +36,56 @@ class Soundprint extends StatelessWidget {
         : active
         ? 10 + math.min<int>(answers, 16)
         : 4;
-    Widget paint(double progress) => CustomPaint(
-      painter: _Contours(seed, count, complete, progress),
-      child: SizedBox(height: height, width: double.infinity),
+    // 内容を分類せず、回答の文字列で輪郭だけに小さな揺らぎを加える。
+    // 未定・空回答は除外し、色と基本形はアイデアIDのまま保つ。
+    var variation = 0;
+    if (idea != null) {
+      for (final session in idea!.sessions) {
+        for (final entry in session.answers) {
+          final answer = entry.substantiveAnswer;
+          if (answer.isEmpty) continue;
+          variation = (variation * 31 + 1) & 0xffff;
+          for (final unit in answer.codeUnits) {
+            variation = (variation * 31 + unit) & 0xffff;
+          }
+        }
+      }
+    }
+    final artwork = RepaintBoundary(
+      child: CustomPaint(
+        painter: _Contours(seed, count, complete, variation),
+        child: SizedBox(height: height, width: double.infinity),
+      ),
     );
-
-    return RepaintBoundary(
-      child: animate && !motionReduced(context)
-          ? TweenAnimationBuilder<double>(
-              key: ValueKey((seed, answers, complete)),
-              tween: Tween(begin: 0, end: 1),
-              duration: kSoundprintDuration,
-              curve: Curves.easeOutCubic,
-              builder: (_, value, _) => paint(value),
-            )
-          : paint(1),
+    if (!animate || motionReduced(context)) return artwork;
+    // 線を毎フレーム計算し直さず、描画済みの音紋を一度だけ呼吸させる。
+    return TweenAnimationBuilder<double>(
+      key: ValueKey((seed, answers, complete, variation)),
+      tween: Tween(begin: 0, end: 1),
+      duration: kSoundprintDuration,
+      child: artwork,
+      builder: (context, t, child) {
+        final enter = (t * 4).clamp(0.0, 1.0);
+        final breath = math.sin(math.pi * (t - .25) / .75);
+        final contraction = math.sin(math.pi * enter);
+        final scale = t >= .25
+            ? 1 + .045 * breath * breath
+            : celebrate
+            ? 1 - .38 * contraction * contraction
+            : .68 + .32 * Curves.easeOutCubic.transform(enter);
+        return Transform.scale(scale: scale, child: child);
+      },
     );
   }
 }
 
 class _Contours extends CustomPainter {
-  const _Contours(this.seed, this.count, this.complete, this.progress);
+  const _Contours(this.seed, this.count, this.complete, this.variation);
 
   final int seed;
   final int count;
   final bool complete;
-  final double progress;
+  final int variation;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -69,7 +95,7 @@ class _Contours extends CustomPainter {
     final phase = (seed % 360) * math.pi / 180;
     final hue = 161.0 + (seed * 37) % 62;
     final light = HSLColor.fromAHSL(1, hue, .91, .72).toColor();
-    final pulse = math.sin(progress * math.pi);
+    final shift = variation / 65536 * 2 * math.pi;
     // 粒子もIDから配置を再現する。ラベルに重ならないよう描画領域内に限定。
     if (radius > 40) {
       final dust = Paint();
@@ -80,7 +106,7 @@ class _Contours extends CustomPainter {
         canvas.drawCircle(Offset(x, y), i % 9 == 0 ? 1.05 : .55, dust);
       }
     }
-    final glow = radius * (.86 + pulse * .12);
+    final glow = radius * .86;
     canvas.drawCircle(
       Offset.zero,
       glow,
@@ -104,20 +130,20 @@ class _Contours extends CustomPainter {
     final steps = radius < 40 ? 64 : 128;
     for (var i = 1; i <= rings; i++) {
       final u = i / rings;
-      final r =
-          radius *
-          (.1 + .88 * u) *
-          (count == 4 ? .62 : 1) *
-          (1 - (1 - progress) * .32 * u);
+      final r = radius * (.1 + .88 * u) * (count == 4 ? .62 : 1);
       final path = Path();
       for (var j = 0; j < steps; j++) {
         final t = j * 2 * math.pi / steps;
-        final wave = lobes * t + phase + u * (complete ? 4 : 1.6);
+        final wave =
+            lobes * t +
+            phase +
+            u * (complete ? 4 : 1.6) +
+            .55 * math.sin(shift) * u;
         final s =
             r *
             (1 +
                 .17 * math.cos(wave) +
-                .085 * math.sin(2 * t + phase) +
+                .085 * math.sin(2 * t + phase + shift) +
                 (complete ? .13 * math.sin(5 * t - 3 * u) : 0));
         final x = 1.28 * s * math.cos(t);
         final y = .78 * s * math.sin(t);
@@ -129,7 +155,7 @@ class _Contours extends CustomPainter {
       }
       path.close();
       line.color = HSLColor.fromAHSL(
-        .88 - .44 * u + .1 * pulse,
+        .88 - .44 * u,
         hue + (complete ? 35 : 12) * u,
         .88,
         .72,
@@ -138,7 +164,7 @@ class _Contours extends CustomPainter {
     }
     canvas.drawCircle(
       Offset.zero,
-      radius * (.054 + pulse * .018),
+      radius * .054,
       Paint()..color = Colors.white,
     );
   }
@@ -148,5 +174,5 @@ class _Contours extends CustomPainter {
       seed != old.seed ||
       count != old.count ||
       complete != old.complete ||
-      progress != old.progress;
+      variation != old.variation;
 }

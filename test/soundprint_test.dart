@@ -25,6 +25,14 @@ void main() {
     );
     final active = await render();
     expect(active.shouldRepaint(seed), isTrue);
+    idea.sessions.first.answers[0] = const QaEntry(
+      questionId: 'q',
+      question: '何を？',
+      answer: '景色を撮る',
+    );
+    final edited = await render();
+    expect(edited.shouldRepaint(active), isTrue);
+    expect((await render()).shouldRepaint(edited), isFalse);
     idea.memos.add(
       PlanMemo(
         what: '音の地図',
@@ -36,7 +44,25 @@ void main() {
         version: 1,
       ),
     );
-    expect((await render()).shouldRepaint(active), isTrue);
+    expect((await render()).shouldRepaint(edited), isTrue);
+  });
+
+  testWidgets('メモ完成時は一度収束し、光が広がって等倍に戻る', (tester) async {
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(),
+        child: Center(child: Soundprint(animate: true, celebrate: true)),
+      ),
+    );
+    double scale() =>
+        tester.widget<Transform>(find.byType(Transform)).transform.entry(0, 0);
+    expect(scale(), 1);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(scale(), lessThan(.7));
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(scale(), greaterThan(1));
+    await tester.pumpAndSettle();
+    expect(scale(), 1);
   });
 
   testWidgets('動きを減らす設定では静止し、通常も一度で停止する', (tester) async {
