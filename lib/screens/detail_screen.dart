@@ -427,6 +427,7 @@ class _DetailScreenState extends State<DetailScreen> {
                 idea: idea,
                 height: compact ? 34 : 158,
                 key: ValueKey('sound-$_celebrateCount'),
+                celebrate: _celebrateCount > 0,
                 animate: true,
               );
               final title = Text(
