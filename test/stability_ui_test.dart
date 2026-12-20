@@ -144,12 +144,8 @@ void main() {
 
         // AI優先順の説明文は要約カードと重複するため廃止した（ノイズ削減）。
         expect(find.text('AIの優先順：端末AI → Gemini API → 定型'), findsNothing);
-        expect(
-          find.text(
-            'AICoreの状態を確認できませんでした（使えないと確定ではありません）。下の「質問を試す」で、実際に生成できるか確かめられます。',
-          ),
-          findsOneWidget,
-        );
+        expect(find.text('AICoreの状態を確認できませんでした。'), findsOneWidget);
+        expect(find.textContaining('「質問を試す」'), findsOneWidget);
         expect(find.widgetWithText(FilledButton, '質問を試す'), findsOneWidget);
         await tester.dragUntilVisible(
           find.text('詳細・動作確認'),
@@ -482,6 +478,26 @@ void main() {
   });
 
   group('HomeScreen & MemoReviewPane stability', () {
+    testWidgets('幅320・文字200%でも初回の手順は順番に縦に並ぶ', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = _TestIdeaStore();
+      await store.load();
+      await tester.pumpWidget(
+        _wrapApp(HomeScreen(store: store), width: 320, textScale: 2),
+      );
+      await tester.pumpAndSettle();
+      final question = tester.getRect(find.text('質問に答える'));
+      expect(tester.getRect(find.text('1行メモ')).bottom, lessThan(question.top));
+      expect(
+        tester.getRect(find.text('企画メモ')).top,
+        greaterThan(question.bottom),
+      );
+      expect(find.text('アイデアを追加').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'HomeScreen shows 3-step guide on empty state and review action for open draft',
       (tester) async {

@@ -231,13 +231,13 @@ class _ConceptScreenState extends State<ConceptScreen>
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
                 Text(
-                  '「${idea.title}」の芯を決めます。保存したコンセプトと柱は、これからの深掘りの質問とまとめに使われます。',
+                  '「${idea.title}」のコンセプトと柱を、次の質問と企画メモに使います。',
                   style: const TextStyle(fontSize: 14, height: 1.6),
                 ),
                 if (idea.memos.isEmpty && idea.conceptSet == null) ...[
                   const SizedBox(height: 8),
                   Text(
-                    '企画メモができる前なので、AIの下書きはありません。例：コンセプト「一人暮らしの夜でも、3分で作れる晩ごはんが決まる」／柱「材料は家にあるものだけ」。あとから直せます。',
+                    '企画メモができる前は、AIの下書きはありません。あとで直せます。\n例「一人暮らしの晩ごはんが3分で決まる」\n柱「家にある材料だけ」',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.5,
@@ -300,9 +300,9 @@ class _ConceptScreenState extends State<ConceptScreen>
                       maxLines: 3,
                       minLines: 1,
                       maxLength: 120,
-                      decoration: const InputDecoration(
+                      decoration: glassInputDecoration(
+                        context,
                         hintText: '誰に・何を届ける企画か、1文で',
-                        border: OutlineInputBorder(),
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
@@ -324,9 +324,9 @@ class _ConceptScreenState extends State<ConceptScreen>
                         maxLines: 2,
                         minLines: 1,
                         maxLength: 60,
-                        decoration: const InputDecoration(
-                          hintText: 'コンセプトを支える柱を短く',
-                          border: OutlineInputBorder(),
+                        decoration: glassInputDecoration(
+                          context,
+                          hintText: '大切にすること',
                         ),
                         onChanged: (_) => setState(() {}),
                       ),

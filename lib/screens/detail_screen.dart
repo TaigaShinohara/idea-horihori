@@ -474,14 +474,18 @@ class _DetailScreenState extends State<DetailScreen> {
                   ),
                   const SizedBox(height: 16),
                   if (latest == null) ...[
-                    GlassCard(
-                      child: Text(
-                        hasAnswers
-                            ? '深掘りの途中です。続きに答えると企画メモにまとまります。'
-                            : 'まだ企画メモはありません',
-                        style: const TextStyle(fontSize: 14, height: 1.6),
-                        textAlign: TextAlign.center,
+                    Text(
+                      isReviewPending
+                          ? '下書きができました'
+                          : hasAnswers && hasResumable
+                          ? '続きに答えると企画メモができます'
+                          : '質問に答えると企画メモができます',
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.6,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
+                      textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 14),
                     FilledButton.icon(

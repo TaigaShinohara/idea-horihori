@@ -36,9 +36,7 @@ class ArchiveScreen extends StatelessWidget {
                         child: Icon(
                           Icons.archive_outlined,
                           size: 44,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurfaceVariant
+                          color: Theme.of(context).colorScheme.onSurfaceVariant
                               .withValues(alpha: 0.7),
                         ),
                       ),
@@ -108,7 +106,7 @@ class _ArchivedCardState extends State<_ArchivedCard> {
   @override
   Widget build(BuildContext context) {
     final errorColor = Theme.of(context).colorScheme.error;
-    return GlassCard(
+    return OceanRow(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -116,7 +114,7 @@ class _ArchivedCardState extends State<_ArchivedCard> {
           Text(
             widget.idea.title,
             style: const TextStyle(
-              fontSize: 16,
+              fontSize: 17,
               height: 1.5,
               fontWeight: FontWeight.w600,
             ),
@@ -132,10 +130,7 @@ class _ArchivedCardState extends State<_ArchivedCard> {
               children: [
                 TextButton(
                   onPressed: _busy ? null : () => _confirmDelete(context),
-                  child: Text(
-                    '完全に削除',
-                    style: TextStyle(color: errorColor),
-                  ),
+                  child: Text('完全に削除', style: TextStyle(color: errorColor)),
                 ),
                 FilledButton.tonalIcon(
                   style: FilledButton.styleFrom(
@@ -171,10 +166,7 @@ class _ArchivedCardState extends State<_ArchivedCard> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(dialogCtx, true),
-              child: Text(
-                '削除する',
-                style: TextStyle(color: errorColor),
-              ),
+              child: Text('削除する', style: TextStyle(color: errorColor)),
             ),
           ],
         ),

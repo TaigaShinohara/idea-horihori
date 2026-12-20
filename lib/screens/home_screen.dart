@@ -159,7 +159,7 @@ class HomeScreen extends StatelessWidget {
                       const Soundprint(height: 120, animate: true),
                       const SizedBox(height: 12),
                       Text(
-                        '思いついたら、1行で残しておきましょう',
+                        'アイデアを1行で',
                         style: Theme.of(context).textTheme.titleMedium,
                         textAlign: TextAlign.center,
                       ),
@@ -399,7 +399,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
             style: const TextStyle(fontSize: 17),
             decoration: glassInputDecoration(
               context,
-              hintText: 'どんなアプリですか？ 1行で',
+              hintText: '例：散歩中の発見を残すアプリ',
             ),
             onChanged: (_) => setState(() {}),
           ),
@@ -492,19 +492,15 @@ class _IdeaCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _open(context, DetailScreen(store: store, idea: idea)),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: Theme.of(context).colorScheme.outlineVariant,
-              ),
-            ),
-          ),
+        child: OceanRow(
           child: Row(
             children: [
               SizedBox(
-                width: MediaQuery.sizeOf(context).width < 350 ? 70 : 98,
+                width:
+                    MediaQuery.sizeOf(context).width < 400 ||
+                        MediaQuery.textScalerOf(context).scale(17) > 20
+                    ? 70
+                    : 98,
                 child: Soundprint(idea: idea, height: 90),
               ),
               const SizedBox(width: 12),
@@ -530,36 +526,44 @@ class _IdeaCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     GrowthBar(value: idea.growthValue, stage: stage),
                     const SizedBox(height: 6),
-                    Text(
-                      isReviewPending
-                          ? '下書き'
-                          : resumable != null
-                          ? '深掘り中'
-                          : idea.memos.isNotEmpty
-                          ? '企画メモ'
-                          : 'ひとこと',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: 13,
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: FilledButton.tonalIcon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: accentTonalFill(context),
-                          foregroundColor: accentTextColor(context),
-                        ),
-                        onPressed: () =>
-                            _open(context, DigScreen(store: store, idea: idea)),
-                        icon: Icon(
+                    OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      overflowAlignment: OverflowBarAlignment.end,
+                      spacing: 8,
+                      children: [
+                        Text(
                           isReviewPending
-                              ? Icons.fact_check_outlined
-                              : Icons.chat_bubble_outline,
-                          size: 18,
+                              ? '下書き'
+                              : resumable != null
+                              ? '深掘り中'
+                              : idea.memos.isNotEmpty
+                              ? '企画メモ'
+                              : 'ひとこと',
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                            fontSize: 13,
+                          ),
                         ),
-                        label: Text(digLabel),
-                      ),
+                        FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: accentTonalFill(context),
+                            foregroundColor: accentTextColor(context),
+                          ),
+                          onPressed: () => _open(
+                            context,
+                            DigScreen(store: store, idea: idea),
+                          ),
+                          icon: Icon(
+                            isReviewPending
+                                ? Icons.fact_check_outlined
+                                : Icons.chat_bubble_outline,
+                            size: 18,
+                          ),
+                          label: Text(digLabel),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -578,33 +582,37 @@ class _EmptyFlowHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final vertical =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(13) > 13;
     Widget step(IconData icon, String text) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 15, color: muted),
+        Icon(icon, size: 16, color: muted),
         const SizedBox(width: 4),
-        Text(text, style: TextStyle(fontSize: 13, color: muted)),
+        Flexible(
+          child: Text(text, style: TextStyle(fontSize: 13, color: muted)),
+        ),
       ],
     );
-    return GlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 6,
-        children: [
-          step(Icons.edit_note_outlined, '1行メモ'),
-          ExcludeSemantics(
-            child: Icon(Icons.arrow_forward, size: 14, color: muted),
-          ),
-          step(Icons.chat_bubble_outline, '質問に答える'),
-          ExcludeSemantics(
-            child: Icon(Icons.arrow_forward, size: 14, color: muted),
-          ),
-          step(Icons.description_outlined, '企画メモ'),
-        ],
+    final arrow = ExcludeSemantics(
+      child: Icon(
+        vertical ? Icons.arrow_downward : Icons.arrow_forward,
+        size: 14,
+        color: muted,
       ),
+    );
+    return Flex(
+      direction: vertical ? Axis.vertical : Axis.horizontal,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        step(Icons.edit_note_outlined, '1行メモ'),
+        arrow,
+        step(Icons.chat_bubble_outline, '質問に答える'),
+        arrow,
+        step(Icons.description_outlined, '企画メモ'),
+      ],
     );
   }
 }

@@ -50,6 +50,10 @@ InputDecoration glassInputDecoration(
     filled: true,
     fillColor: glassInputFill(context),
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: accentTextColor(context), width: 2),
+    ),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide.none,
@@ -82,6 +86,28 @@ class GlassSheetSurface extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 一覧と設定では、個別の面を重ねず境界だけを示す。
+class OceanRow extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  const OceanRow({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(vertical: 12),
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: padding,
+    decoration: BoxDecoration(
+      border: Border(
+        bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+    ),
+    child: child,
+  );
 }
 
 class GlassCard extends StatelessWidget {
