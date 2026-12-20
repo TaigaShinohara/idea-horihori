@@ -237,13 +237,13 @@ void main() {
   });
 
   group('K7 コントラスト', () {
-    test('主ボタンのベタ色は白文字で 4.5:1 以上', () {
+    test('主ボタンのベタ色は濃紺文字で 4.5:1 以上', () {
       expect(
-        _contrastRatio(Colors.white, kButtonFill),
+        _contrastRatio(kButtonInk, kButtonFill),
         greaterThanOrEqualTo(4.5),
       );
     });
-    test('旧アクセント色は 4.5:1 未満（変更理由の確認）', () {
+    test('ミントに白文字は 4.5:1 未満（変更理由の確認）', () {
       expect(_contrastRatio(Colors.white, kAccent), lessThan(4.5));
     });
   });

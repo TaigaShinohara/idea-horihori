@@ -9,6 +9,7 @@ import '../models.dart';
 import '../store.dart';
 import '../widgets/flowing.dart';
 import '../widgets/glass.dart';
+import '../widgets/soundprint.dart';
 import '../widgets/motion.dart';
 import '../widgets/memo_input_view.dart';
 import 'concept_screen.dart';
@@ -421,6 +422,21 @@ class _DetailScreenState extends State<DetailScreen> {
                                 s.answers.length != latest.input!.answerCount))
                           s,
                     ];
+              final compact = MediaQuery.sizeOf(context).height < 650;
+              final mark = Soundprint(
+                idea: idea,
+                height: compact ? 34 : 158,
+                key: ValueKey('sound-$_celebrateCount'),
+                animate: true,
+              );
+              final title = Text(
+                idea.title,
+                style: TextStyle(
+                  fontSize: compact ? 19 : 23,
+                  fontWeight: FontWeight.bold,
+                  height: 1.5,
+                ),
+              );
               return ListView(
                 padding: EdgeInsets.fromLTRB(
                   16,
@@ -429,23 +445,18 @@ class _DetailScreenState extends State<DetailScreen> {
                   24 + MediaQuery.paddingOf(context).bottom,
                 ),
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      StageBadge(stage: idea.stage, emojiSize: 26),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          idea.title,
-                          style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.bold,
-                            height: 1.5,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  if (compact)
+                    Row(
+                      children: [
+                        SizedBox(width: 48, child: mark),
+                        const SizedBox(width: 8),
+                        Expanded(child: title),
+                      ],
+                    )
+                  else ...[
+                    mark,
+                    title,
+                  ],
                   if (idea.note.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -475,7 +486,7 @@ class _DetailScreenState extends State<DetailScreen> {
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: kButtonFill,
-                        foregroundColor: Colors.white,
+                        foregroundColor: kButtonInk,
                         padding: const EdgeInsets.symmetric(vertical: 13),
                       ),
                       onPressed: _openDig,

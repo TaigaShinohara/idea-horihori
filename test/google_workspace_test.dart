@@ -533,6 +533,8 @@ void main() {
         find.byType(ListView),
         const Offset(0, -100),
       );
+      await tester.ensureVisible(find.text('Googleドキュメントで開く'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Googleドキュメントで開く'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('送る'));
@@ -568,6 +570,8 @@ void main() {
         find.byType(ListView),
         const Offset(0, -100),
       );
+      await tester.ensureVisible(find.text('Googleドキュメントで開く'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Googleドキュメントで開く'));
       await tester.pumpAndSettle();
       expect(find.text('Google ドライブに送りますか？'), findsOneWidget);

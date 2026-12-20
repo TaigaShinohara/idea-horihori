@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../models.dart';
 import '../store.dart';
 import '../widgets/glass.dart';
+import '../widgets/soundprint.dart';
 import '../widgets/motion.dart';
 import 'archive_screen.dart';
 import 'detail_screen.dart';
@@ -11,7 +12,7 @@ import 'dig_screen.dart';
 import 'recovery_screen.dart';
 import 'settings_screen.dart';
 
-/// S1 ストック一覧（ホーム）。出すのはタイトル＋成長アイコン＋成長バーだけ。
+/// S1 ストック一覧（ホーム）。アイデアごとの音紋を表示。
 class HomeScreen extends StatelessWidget {
   final IdeaStore store;
   const HomeScreen({super.key, required this.store});
@@ -76,7 +77,7 @@ class HomeScreen extends StatelessWidget {
                               child: Text(
                                 '$count',
                                 style: const TextStyle(
-                                  color: Colors.white,
+                                  color: kButtonInk,
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -145,14 +146,12 @@ class HomeScreen extends StatelessWidget {
             final ideas = store.visibleIdeas;
             if (ideas.isEmpty) {
               return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(32),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 32, 24, 100),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const ExcludeSemantics(
-                        child: Text('🌱', style: TextStyle(fontSize: 44)),
-                      ),
+                      const Soundprint(height: 120, animate: true),
                       const SizedBox(height: 12),
                       Text(
                         '思いついたら、1行で残しておきましょう',
@@ -200,15 +199,24 @@ class HomeScreen extends StatelessWidget {
             );
           },
         ),
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         floatingActionButton: AnimatedBuilder(
           animation: store,
           builder: (context, _) => PressableScale(
-            child: FloatingActionButton.extended(
-              backgroundColor: kButtonFill,
-              foregroundColor: Colors.white,
-              onPressed: store.loaded ? () => _showQuickAdd(context) : null,
-              icon: const Icon(Icons.add),
-              label: const Text('アイデアを追加'),
+            child: SizedBox(
+              width: (MediaQuery.sizeOf(context).width - 48).clamp(
+                240.0,
+                440.0,
+              ),
+              child: FloatingActionButton.extended(
+                elevation: 0,
+                shape: const StadiumBorder(),
+                backgroundColor: kButtonFill,
+                foregroundColor: kButtonInk,
+                onPressed: store.loaded ? () => _showQuickAdd(context) : null,
+                icon: const Icon(Icons.add),
+                label: const Text('アイデアを追加'),
+              ),
             ),
           ),
         ),
@@ -424,7 +432,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                   child: FilledButton(
                     style: FilledButton.styleFrom(
                       backgroundColor: kButtonFill,
-                      foregroundColor: Colors.white,
+                      foregroundColor: kButtonInk,
                       padding: const EdgeInsets.symmetric(vertical: 13),
                     ),
                     onPressed: _saving || _title.text.trim().isEmpty
@@ -475,50 +483,85 @@ class _IdeaCard extends StatelessWidget {
         : idea.memos.isNotEmpty
         ? 'もっと深掘り'
         : '深掘り';
-    return GlassCard(
-      onTap: () => _open(context, DetailScreen(store: store, idea: idea)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _open(context, DetailScreen(store: store, idea: idea)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
+          ),
+          child: Row(
             children: [
-              StageBadge(stage: stage, emojiSize: 22),
-              const SizedBox(width: 10),
+              SizedBox(
+                width: MediaQuery.sizeOf(context).width < 350 ? 70 : 98,
+                child: Soundprint(idea: idea, height: 90),
+              ),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  idea.title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    height: 1.5,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            idea.title,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              height: 1.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right, size: 18),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    GrowthBar(value: idea.growthValue, stage: stage),
+                    const SizedBox(height: 6),
+                    Text(
+                      isReviewPending
+                          ? '下書き'
+                          : resumable != null
+                          ? '深掘り中'
+                          : idea.memos.isNotEmpty
+                          ? '企画メモ'
+                          : 'ひとこと',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: accentTonalFill(context),
+                          foregroundColor: accentTextColor(context),
+                        ),
+                        onPressed: () =>
+                            _open(context, DigScreen(store: store, idea: idea)),
+                        icon: Icon(
+                          isReviewPending
+                              ? Icons.fact_check_outlined
+                              : Icons.chat_bubble_outline,
+                          size: 18,
+                        ),
+                        label: Text(digLabel),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          GrowthBar(value: idea.growthValue, stage: stage),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(
-                backgroundColor: accentTonalFill(context),
-                foregroundColor: accentTextColor(context),
-              ),
-              onPressed: () =>
-                  _open(context, DigScreen(store: store, idea: idea)),
-              icon: Icon(
-                isReviewPending
-                    ? Icons.fact_check_outlined
-                    : Icons.chat_bubble_outline,
-                size: 18,
-              ),
-              label: Text(digLabel),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

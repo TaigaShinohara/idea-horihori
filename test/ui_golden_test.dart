@@ -50,7 +50,14 @@ void main() {
     final store = IdeaStore(secrets: FakeSecretStore());
     await store.load();
     for (var i = 0; i < ideaCount; i++) {
-      await store.addIdea('アイデア${i + 1}：散歩メモアプリ', '思いつきメモ');
+      store.ideas.add(
+        Idea(
+          id: 'test-$i',
+          title: 'アイデア${i + 1}：散歩メモアプリ',
+          note: '思いつきメモ',
+          createdAt: DateTime.utc(2026, 1, i + 1),
+        ),
+      );
     }
     return store;
   }
@@ -61,22 +68,7 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  ThemeData theme() => ThemeData(
-    useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(seedColor: kAccent),
-    scaffoldBackgroundColor: Colors.transparent,
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        backgroundColor: kButtonFill,
-        foregroundColor: Colors.white,
-      ),
-    ),
-  );
+  ThemeData theme() => HorihoriApp.oceanTheme();
 
   double relativeLuminance(Color c) {
     double channel(double v) => v <= 0.03928
@@ -98,7 +90,7 @@ void main() {
       setSurface(tester);
       final store = await loadedStore();
       await tester.pumpWidget(HorihoriApp(store: store));
-      await tester.pump();
+      await tester.pumpAndSettle();
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/home_empty.png'),
@@ -109,7 +101,7 @@ void main() {
       setSurface(tester);
       final store = await loadedStore(ideaCount: 2);
       await tester.pumpWidget(HorihoriApp(store: store));
-      await tester.pump();
+      await tester.pumpAndSettle();
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/home_with_ideas.png'),
@@ -142,7 +134,7 @@ void main() {
           .state<ScrollableState>(find.byType(Scrollable).first)
           .position
           .jumpTo(0);
-      await tester.pump();
+      await tester.pumpAndSettle();
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/settings.png'),
@@ -181,7 +173,7 @@ void main() {
           home: DetailScreen(store: store, idea: idea),
         ),
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/detail.png'),
@@ -191,16 +183,12 @@ void main() {
 
   group('widget: 遷移と表示', () {
     test('コントラスト比: ライト・ダークのアクセント文字と主ボタンが 4.5:1 以上', () {
-      expect(
-        contrastRatio(Colors.white, kButtonFill),
-        greaterThanOrEqualTo(4.5),
-      );
+      expect(contrastRatio(kButtonInk, kButtonFill), greaterThanOrEqualTo(4.5));
       expect(
         contrastRatio(kAccentDeep, const Color(0xFFF2F0EC)),
         greaterThanOrEqualTo(4.5),
       );
-      // ダーク読み物ガラス（#17181C に白16%合成 ≒ #3C3D41）
-      const darkReadingGlass = Color(0xFF3C3D41);
+      const darkReadingGlass = kPanel;
       expect(
         contrastRatio(kAccentOnDark, darkReadingGlass),
         greaterThanOrEqualTo(4.5),

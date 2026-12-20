@@ -591,6 +591,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(idea.memos.single.excitement, isNull);
       expect(find.text('ワクワク'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('excitement-2')));
+      await tester.pumpAndSettle();
       final before = tester.getCenter(
         find.byKey(const ValueKey('excitement-2')),
       );
@@ -672,6 +674,8 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.drag(find.byType(ListView), const Offset(0, -200));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('名前候補'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('名前候補'));
         await tester.pumpAndSettle();

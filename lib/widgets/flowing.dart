@@ -12,21 +12,16 @@ import 'glass.dart';
 /// できたの合図だけ。待機・エラーでは光らない。
 /// 設計の正本は docs/FLOWING_LIGHT.md。
 
-/// 考えている合図の色ペア。アート方針の土色（kAccentDeep→kAccent）を
-/// 基色に、明るくなるほどオレンジ→琥珀→淡い金へ色相を曲げる
-/// （白へ薄めるだけのグラデーションにしない）。
 const List<Color> kFlowingPrimary = [
-  kAccentDeep, // #B34E14
-  kAccent, // #D96C2C
-  Color(0xFFF5A83D), // 琥珀
-  Color(0xFFFFD98A), // 淡い金
+  kAccentDeep,
+  Color(0xFF42B8CC),
+  kAccent,
+  Color(0xFFE0FFF6),
 ];
-
-/// できた合図の色ペア。成長の緑（#7FB069 系）を基色に若葉へ曲げる。
 const List<Color> kFlowingAccent = [
-  Color(0xFF5B8C4E),
-  Color(0xFF7FB069),
-  Color(0xFFC6E29A),
+  Color(0xFF739FEA),
+  Color(0xFF70DACC),
+  kAccent,
 ];
 
 /// 考えている流れの周期（2.4秒でグラデーション位置が1周）。

@@ -352,7 +352,7 @@ class _ConceptScreenState extends State<ConceptScreen>
                   FilledButton(
                     style: FilledButton.styleFrom(
                       backgroundColor: kButtonFill,
-                      foregroundColor: Colors.white,
+                      foregroundColor: kButtonInk,
                       padding: const EdgeInsets.symmetric(vertical: 13),
                     ),
                     onPressed: _canSave ? _save : null,

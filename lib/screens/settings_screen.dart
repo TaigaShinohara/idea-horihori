@@ -728,7 +728,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                           FilledButton(
                             style: FilledButton.styleFrom(
                               backgroundColor: kButtonFill,
-                              foregroundColor: Colors.white,
+                              foregroundColor: kButtonInk,
                               padding: const EdgeInsets.symmetric(vertical: 13),
                             ),
                             onPressed: apiBusy ? null : _save,

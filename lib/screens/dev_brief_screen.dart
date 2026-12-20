@@ -46,7 +46,7 @@ class DevBriefScreen extends StatelessWidget {
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: kButtonFill,
-                    foregroundColor: Colors.white,
+                    foregroundColor: kButtonInk,
                     padding: const EdgeInsets.symmetric(vertical: 13),
                   ),
                   onPressed: () async {

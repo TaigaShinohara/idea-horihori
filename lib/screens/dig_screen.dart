@@ -13,6 +13,7 @@ import '../session_logic.dart';
 import '../store.dart';
 import '../widgets/flowing.dart';
 import '../widgets/glass.dart';
+import '../widgets/soundprint.dart';
 import '../widgets/motion.dart';
 import '../widgets/memo_review_pane.dart';
 import 'detail_screen.dart';
@@ -1092,7 +1093,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                             child: FilledButton(
                               style: FilledButton.styleFrom(
                                 backgroundColor: kButtonFill,
-                                foregroundColor: Colors.white,
+                                foregroundColor: kButtonInk,
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 14,
                                 ),
@@ -1129,7 +1130,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                             child: FilledButton(
                               style: FilledButton.styleFrom(
                                 backgroundColor: kButtonFill,
-                                foregroundColor: Colors.white,
+                                foregroundColor: kButtonInk,
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 14,
                                 ),
@@ -1295,7 +1296,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: kButtonFill,
-                  foregroundColor: Colors.white,
+                  foregroundColor: kButtonInk,
                 ),
                 onPressed: _retry,
                 child: const Text('再開する'),
@@ -1390,11 +1391,19 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
             q.text.startsWith('「')
         ? q.text.indexOf('」\n')
         : -1;
-    return GlassCard(
-      padding: const EdgeInsets.all(20),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (MediaQuery.viewInsetsOf(context).bottom == 0 &&
+              MediaQuery.sizeOf(context).height >= 590)
+            Soundprint(
+              idea: widget.idea,
+              digging: true,
+              animate: true,
+              height: MediaQuery.sizeOf(context).height >= 780 ? 136 : 78,
+            ),
           if (quoteEnd >= 0) ...[
             Text(
               q.text.substring(0, quoteEnd + 1),
@@ -1418,7 +1427,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                 ChoiceRow(
                   label: c,
                   selected: _selectedChoice == c,
-                  // 推奨の選択肢は枠をアクセント色にして目立たせる。
+                  // 推奨表示と選択状態は独立。
                   recommended: isRecommendedChoice(c),
                   onTap: () {
                     if (_busy) return;
@@ -1504,7 +1513,7 @@ class ChoiceRow extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       child: Material(
-        color: selected ? accentTonalFill(context) : barTrackColor(context),
+        color: selected ? accentTonalFill(context) : glassInputFill(context),
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: onTap,
