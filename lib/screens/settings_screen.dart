@@ -379,8 +379,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     OnDeviceStatus.available => '利用できます（オフラインで動作します）',
     OnDeviceStatus.needsDownload => 'モデルの準備が必要です。',
     OnDeviceStatus.unavailable => 'この端末では利用できません。',
-    OnDeviceStatus.checkFailed =>
-      '$onDeviceServiceNameの状態を確認できませんでした（使えないと確定ではありません）。下の「質問を試す」で、実際に生成できるか確かめられます。',
+    OnDeviceStatus.checkFailed => '$onDeviceServiceNameの状態を確認できませんでした。',
     null => _checking ? '対応状況を確認しています…' : '未確認',
   };
 
@@ -407,8 +406,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     return switch (status) {
       OnDeviceStatus.needsDownload => '下の「モデルを準備する」で端末AIを使えます。',
       OnDeviceStatus.checkFailed => '下の「質問を試す」で、端末AIが動くか確かめられます。',
-      OnDeviceStatus.unavailable ||
-      null when !_checking => 'AIなしでも使えます。クラウドAIを設定すると、より自然な質問になります（任意）。',
+      OnDeviceStatus.unavailable || null when !_checking => 'AIなしでも使えます。',
       _ => null,
     };
   }
@@ -442,7 +440,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       children: [
         Text(
           _currentAiSummary(),
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         if (hint != null) ...[
           const SizedBox(height: 2),
@@ -482,35 +480,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                 24 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
-                GlassCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Icon(
-                          Icons.auto_awesome,
-                          size: 18,
-                          color: accentText,
+                OceanRow(
+                  child: widget.store.chatGpt == null
+                      ? _aiSummaryBlock(muted)
+                      : ListenableBuilder(
+                          listenable: widget.store.chatGpt!,
+                          builder: (_, _) => _aiSummaryBlock(muted),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: widget.store.chatGpt == null
-                            ? _aiSummaryBlock(muted)
-                            : ListenableBuilder(
-                                listenable: widget.store.chatGpt!,
-                                builder: (_, _) => _aiSummaryBlock(muted),
-                              ),
-                      ),
-                    ],
-                  ),
                 ),
-                const SizedBox(height: 12),
                 if (widget.store.legacyChatGptNotice case final notice?) ...[
                   GlassCard(
                     child: Column(
@@ -534,7 +511,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   const SizedBox(height: 16),
                 ],
                 // 1. 端末AI（通常面は状態1行＋未取得時は「モデルを準備する」＋確認失敗時は「質問を試す」）
-                GlassCard(
+                OceanRow(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -625,7 +602,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                           onPressed: nanoBusy ? null : _verifyNano,
                           child: const Text('質問を試す'),
                         ),
-                      ] else if (_diagnosis?.status == OnDeviceStatus.available) ...[
+                      ] else if (_diagnosis?.status ==
+                          OnDeviceStatus.available) ...[
                         // 動く端末だけ、試しの質問をこのカードに置く。
                         // 使えない端末では出さない（押せない機能に見えないように）。
                         Align(
@@ -659,7 +637,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
                 if (widget.store.chatGpt case final connection?) ...[
                   _ChatGptSettings(
                     connection: connection,
@@ -668,11 +645,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                   const SizedBox(height: 16),
                 ],
                 // 2. クラウドAI（キー入力＋取得先1行 → 保存 → クラウド送信スイッチ＋必須開示2要素）
-                GlassCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
-                  ),
+                OceanRow(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Theme(
                     data: Theme.of(context)
                         .copyWith(dividerColor: Colors.transparent),
@@ -836,11 +810,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
                 // Googleドキュメントは、連携が入ったビルドだけ出す。
                 // 未設定の「セットアップ待ち」は、初めての人には壊れているように見える。
                 if (_google.isConfigured && !_iosGooglePreparing)
-                  GlassCard(
+                  OceanRow(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -907,13 +880,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                       ],
                     ),
                   ),
-                const SizedBox(height: 16),
                 // 5. 詳細・動作確認（開発者向け診断・テスト・モデル名を折りたたみへ隔離）
-                GlassCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
-                  ),
+                OceanRow(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Theme(
                     data: Theme.of(context)
                         .copyWith(dividerColor: Colors.transparent),
@@ -1029,7 +998,7 @@ class _ChatGptSettings extends StatelessWidget {
     builder: (context, _) {
       final account = connection.account;
       final registrations = connection.registrations;
-      return GlassCard(
+      return OceanRow(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

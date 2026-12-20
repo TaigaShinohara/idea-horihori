@@ -1457,16 +1457,13 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
               ],
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           TextField(
             controller: _freeCtrl,
             maxLines: 3,
             minLines: 1,
             style: const TextStyle(fontSize: 15),
-            decoration: glassInputDecoration(
-              context,
-              hintText: '自分の言葉で書いても大丈夫です',
-            ),
+            decoration: glassInputDecoration(context, hintText: '自分の言葉で答える'),
             onChanged: (_) {
               setState(() {
                 if (_freeCtrl.text.trim().isNotEmpty) _selectedChoice = null;
