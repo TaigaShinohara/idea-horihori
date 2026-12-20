@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:horihori/ai_backend.dart';
 import 'package:horihori/models.dart';
@@ -247,6 +248,42 @@ void main() {
     }
   });
 
+  testWidgets('小型画面で文字を拡大してもホームの名前を省略しない', (tester) async {
+    _view(tester, 320, 568, textScale: 2);
+    final (store, _) = await _setup();
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
+    await _settle(tester);
+    final title = find.text('アイデアホリホリ');
+    final rich = find.descendant(of: title, matching: find.byType(RichText));
+    expect(
+      tester.renderObject<RenderParagraph>(rich).didExceedMaxLines,
+      isFalse,
+    );
+    expect(
+      tester.getTopRight(title).dx,
+      lessThanOrEqualTo(
+        tester.getTopLeft(find.byIcon(Icons.archive_outlined)).dx,
+      ),
+    );
+  });
+
+  testWidgets('書きかけを選択解除で取り戻し、選択中は選んだ回答を送る', (tester) async {
+    final (store, idea) = await _setup();
+    await tester.pumpWidget(_host(() => DigScreen(store: store, idea: idea)));
+    await tester.tap(find.text('open'));
+    await _settle(tester);
+    await tester.enterText(find.byType(TextField), '入力中');
+    final row = find.byType(ChoiceRow).first;
+    final label = tester.widget<ChoiceRow>(row).label;
+    await _tapVisible(tester, row);
+    await _tapVisible(tester, row);
+    expect(_fieldText(tester), '入力中');
+    expect(idea.sessions.last.answers, isEmpty);
+    await _tapVisible(tester, row);
+    await _tapVisible(tester, find.text('選択肢で答える'));
+    expect(idea.sessions.last.answers.single.answer, label);
+  });
+
   testWidgets('深掘り: 戻っても自由入力が残る', (tester) async {
     final (store, idea) = await _setup();
     await tester.pumpWidget(_host(() => DigScreen(store: store, idea: idea)));
@@ -274,6 +311,24 @@ void main() {
     expect(find.textContaining('あと2問で企画メモにできます'), findsOneWidget);
   });
 
+  testWidgets('2問未定でも3問目に答えたらまとめられる', (tester) async {
+    final (store, idea) = await _setup();
+    await tester.pumpWidget(_host(() => DigScreen(store: store, idea: idea)));
+    await tester.tap(find.text('open'));
+    await _settle(tester);
+    await _tapVisible(tester, find.text('まだ分からない'));
+    await _tapVisible(tester, find.text('まだ分からない'));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
+    await _settle(tester);
+    expect(find.textContaining('あと1問、選択肢か自分の言葉'), findsOneWidget);
+    await _tapVisible(tester, find.byType(ChoiceRow).first);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
+    await _settle(tester);
+    expect(find.textContaining('企画メモにできるライン'), findsOneWidget);
+    await _tapVisible(tester, find.text('ここまでをまとめる'));
+    expect(find.text('企画メモを保存'), findsOneWidget);
+  });
+
   testWidgets('深掘り: 「まだ分からない」は最初の2問を過ぎても出る', (tester) async {
     final (store, idea) = await _setup();
     await tester.pumpWidget(_host(() => DigScreen(store: store, idea: idea)));
@@ -284,10 +339,11 @@ void main() {
       await _settle(tester);
     }
     // 3問目まで答えたあとの質問（またはチェックポイント）でも出口が残る。
-    // 「分からない」は具体化率に数えない。
+    // 全問未定なら、具体的な回答があと1件必要。
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
     await tester.pump();
-    expect(find.textContaining('あと3問で企画メモにできます'), findsOneWidget);
+    expect(find.textContaining('あと1問、選択肢か自分の言葉'), findsOneWidget);
+    expect(find.textContaining('ここで企画メモにまとめられます'), findsNothing);
   });
 
   testWidgets('選択肢は長い文でも見切れず全文が表示される', (tester) async {

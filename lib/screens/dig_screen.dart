@@ -473,7 +473,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     if (_busy || _leaving || question == null || (!undecided && !_canAnswer)) {
       return;
     }
-    final free = _freeCtrl.text.trim();
+    final free = _selectedChoice == null ? _freeCtrl.text.trim() : '';
     final answer = undecided
         ? 'まだ分からない'
         : (free.isNotEmpty
@@ -1007,6 +1007,8 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
     // 「まだ分からない」は具体化に数えない（押すだけで率が上がらないように）。
     final done = _session.answers.where((a) => !a.undecided).length;
     final canSummarize = canSummarizeSession(_session);
+    // 「まだ分からない」も質問数には含む。具体的な回答は最低1件必要。
+    final remaining = minAnswersToSummarize - _session.answers.length;
     final displaySource = _question?.source ?? _backend.lastSource;
     final fallbackReason = _currentFallbackReason();
     final visibleFallback =
@@ -1136,9 +1138,12 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                                 ),
                               ),
                               onPressed: primaryAction,
-                              child: const Text(
-                                '答える',
-                                style: TextStyle(fontSize: 16),
+                              child: Text(
+                                _selectedChoice != null &&
+                                        _freeCtrl.text.trim().isNotEmpty
+                                    ? '選択肢で答える'
+                                    : '答える',
+                                style: const TextStyle(fontSize: 16),
                               ),
                             ),
                           ),
@@ -1191,10 +1196,14 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                                         CrossAxisAlignment.stretch,
                                     children: [
                                       Text(
-                                        done < minAnswersToSummarize
+                                        !canSummarize &&
+                                                remaining <= 1 &&
+                                                done == 0
+                                            ? 'あと1問、選択肢か自分の言葉で答えると企画メモにできます'
+                                            : !canSummarize
                                             ? idea.memos.isNotEmpty
-                                                  ? 'あと${minAnswersToSummarize - done}問で、次の企画メモにできます'
-                                                  : 'あと${minAnswersToSummarize - done}問で企画メモにできます'
+                                                  ? 'あと$remaining問で、次の企画メモにできます'
+                                                  : 'あと$remaining問で企画メモにできます'
                                             : concretenessPercent(done) >= 100
                                             ? 'この先も深掘りできます'
                                             : '企画メモにできるラインに到達しています',
@@ -1438,7 +1447,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                     final instant = _freeCtrl.text.trim().isEmpty;
                     setState(() {
                       _selectedChoice = _selectedChoice == c ? null : c;
-                      if (_selectedChoice != null) _freeCtrl.clear();
+                      // 入力中の文章は選択を解除したときのために保持する。
                     });
                     _rememberInput();
                     if (instant && _selectedChoice != null) _answer();
@@ -1511,6 +1520,7 @@ class ChoiceRow extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: selected ? accentTonalFill(context) : glassInputFill(context),
@@ -1689,7 +1699,9 @@ class _OpeningCheckpointCard extends StatelessWidget {
           ],
           const SizedBox(height: 4),
           Text(
-            'もう1問続けるか、ここで企画メモにまとめられます。',
+            answers.any((answer) => !answer.undecided)
+                ? 'もう1問続けるか、ここで企画メモにまとめられます。'
+                : '「もう1問」で答えられそうな質問を探しましょう。',
             style: TextStyle(fontSize: 13, color: muted, height: 1.5),
           ),
         ],
