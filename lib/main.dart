@@ -19,14 +19,23 @@ class HorihoriApp extends StatelessWidget {
   final IdeaStore store;
   const HorihoriApp({super.key, required this.store});
 
-  ThemeData _buildTheme(Brightness brightness) {
+  static ThemeData oceanTheme() {
     return ThemeData(
       useMaterial3: true,
-      brightness: brightness,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: kAccent,
-        brightness: brightness,
-      ),
+      brightness: Brightness.dark,
+      colorScheme:
+          ColorScheme.fromSeed(
+            seedColor: kAccent,
+            brightness: Brightness.dark,
+          ).copyWith(
+            primary: kAccent,
+            onPrimary: kButtonInk,
+            surface: kOcean,
+            onSurface: const Color(0xFFE8F8FA),
+            onSurfaceVariant: const Color(0xFFABCDD4),
+            surfaceContainer: kPanel,
+            outlineVariant: const Color(0xFF28505F),
+          ),
       scaffoldBackgroundColor: Colors.transparent,
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -36,7 +45,7 @@ class HorihoriApp extends StatelessWidget {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: kButtonFill,
-          foregroundColor: Colors.white,
+          foregroundColor: kButtonInk,
         ),
       ),
       // 画面遷移は全画面で共通トークンに統一する（docs/MOTION.md）。
@@ -52,8 +61,7 @@ class HorihoriApp extends StatelessWidget {
     return MaterialApp(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
-      theme: _buildTheme(Brightness.light),
-      darkTheme: _buildTheme(Brightness.dark),
+      theme: oceanTheme(),
       home: HomeScreen(store: store),
     );
   }

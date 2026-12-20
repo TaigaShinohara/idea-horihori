@@ -142,7 +142,7 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
                   backgroundColor: kButtonFill,
-                  foregroundColor: Colors.white,
+                  foregroundColor: kButtonInk,
                 ),
                 child: Text(_busy ? '戻しています…' : '戻す'),
               ),

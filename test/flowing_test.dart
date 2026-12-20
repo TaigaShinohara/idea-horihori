@@ -17,7 +17,7 @@ Widget _wrap(Widget child, {bool reducedMotion = false, bool dark = false}) {
 void main() {
   group('流光トークン', () {
     test('色ペアは基色→高輝度側で色相が曲がる構成（白フェードではない）', () {
-      expect(kFlowingPrimary.first, const Color(0xFFB34E14));
+      expect(kFlowingPrimary.first, kAccentDeep);
       expect(kFlowingPrimary.length, greaterThanOrEqualTo(3));
       // 高輝度側ほど明るい（明度が単調に上がる）。
       for (var i = 1; i < kFlowingPrimary.length; i++) {
