@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app_config.dart';
 import '../models.dart';
 import '../store.dart';
 import '../widgets/glass.dart';
@@ -23,9 +24,13 @@ class HomeScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text(
-            'アイデアホリホリ',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+          title: const FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              AppConfig.appName,
+              maxLines: 1,
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+            ),
           ),
           backgroundColor: Colors.transparent,
           elevation: 0,
