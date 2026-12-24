@@ -608,10 +608,9 @@ class OnDeviceBackend implements GuidedDigBackend {
     FirstDigContext? firstDig,
   }) {
     if (firstDig != null) {
-      // v0.6.7（v0.6.8で端末AIにも適用）: 初回の2問は固定質問
-      // （目指す体験／ターゲット）。質問文は固定し、端末AIはメモと
-      // 回答に即した選択肢だけを作る。解釈できなければ例外にして、
-      // 次のバックエンド（定型の固定質問）へ倒す。
+      // 初回の2問は固定質問（思いついたきっかけ／どんな体験にしたいか）。
+      // 質問文は固定し、端末AIはメモと回答に即した選択肢だけを作る。
+      // 解釈できなければ例外にして、次のバックエンド（定型の固定質問）へ倒す。
       final fixed = FallbackQuestions.styled(
         FallbackQuestions.fixedOpening(firstDig),
         style,

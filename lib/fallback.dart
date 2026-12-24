@@ -8,45 +8,56 @@ import 'review_draft_grounding.dart';
 /// 組み込み定型質問セット（5問＝1セッション分）。
 /// 質問IDはメモ型の各欄に対応する。
 class FallbackQuestions {
-  /// v0.6.7: 毎回必ず聞く固定質問（本人の指定）。
+  /// 初回に必ず聞く固定質問（1問目＝思いついたきっかけ、2問目＝どんな体験にしたいか）。
   /// 質問文は固定し、選択肢だけを AI がメモと回答に即して作る。
   /// AI が使えないときはここの定型選択肢を使う（根拠がないので推奨は付けない）。
+  static const DigQuestion originQuestion = DigQuestion(
+    id: 'origin',
+    axis: 'why',
+    text: 'このアイデアを思いついたきっかけは？',
+    choices: ['自分が実際に困ったことがあった', '今のやり方を不便に感じた', 'こんな仕組みがあったら嬉しいと思った'],
+  );
   static const DigQuestion experienceQuestion = DigQuestion(
     id: 'why',
     axis: 'why',
-    text: '目指す体験は？',
-    choices: ['困ったときにすぐ助かる', '続けていて楽しい', '自分の成長を感じられる'],
+    text: 'どんな体験にしたい？',
+    choices: ['困ったときにすぐ助かる', '無理なく楽しく続けられる', '自分の変化や成長がわかる'],
   );
   static const DigQuestion targetQuestion = DigQuestion(
     id: 'who',
     axis: 'who',
-    text: 'ターゲットは？',
+    text: '誰に使ってほしい？',
     choices: ['自分と同じことで困っている人', 'その分野をこれから始める人', '忙しくて時間がない人'],
   );
 
   /// 「別の質問」で固定質問を出し直すときの予備の選択肢。
+  static const List<String> originAltChoices = [
+    '身近な人が困っているのを見た',
+    '今あるアプリでは物足りなかった',
+    'ふとした場面で試してみたいと思った',
+  ];
   static const List<String> experienceAltChoices = [
-    '面倒が消えて楽になる',
-    '新しい発見や驚きがある',
+    '面倒な手間が消えて楽になる',
+    '新しい発見や気づきがある',
     '誰かと一緒に楽しめる',
   ];
   static const List<String> targetAltChoices = [
     '趣味をもっと楽しみたい人',
-    '仕事で成果を出したい人',
+    '仕事や作業をスムーズにしたい人',
     '家族や身近な人',
   ];
 
   /// 初回セッションの何問目かを [context] から決め、固定質問を返す。
-  /// 1問目＝目指す体験、2問目＝ターゲット。除外指定（別の質問）が
+  /// 1問目＝思いついたきっかけ、2問目＝どんな体験にしたいか。除外指定（別の質問）が
   /// 同じ固定質問なら、選択肢だけを予備セットへ差し替える。
   static DigQuestion fixedOpening(FirstDigContext context) {
     final base = context.firstAnswer == null
-        ? experienceQuestion
-        : targetQuestion;
+        ? originQuestion
+        : experienceQuestion;
     if (context.excludedQuestion?.id != base.id) return base;
-    final alt = base.id == experienceQuestion.id
-        ? experienceAltChoices
-        : targetAltChoices;
+    final alt = base.id == originQuestion.id
+        ? originAltChoices
+        : experienceAltChoices;
     if (alt.toSet().containsAll(context.excludedQuestion!.choices)) {
       return base;
     }
@@ -59,6 +70,7 @@ class FallbackQuestions {
   }
 
   static const List<DigQuestion> questions = [
+    originQuestion,
     experienceQuestion,
     targetQuestion,
     DigQuestion(
@@ -78,7 +90,7 @@ class FallbackQuestions {
     ),
   ];
 
-  /// v0.6.7: 初回の2問は固定質問（目指す体験／ターゲット）に統一した。
+  /// 初回の2問は固定質問（きっかけ→どんな体験にしたいか）に統一する。
   /// 旧来の観点分類（OpeningFocus 等）は、過去セッションの保存データの
   /// 解釈のために first_dig.dart 側に残してある。
   static DigQuestion firstDig(
@@ -190,6 +202,7 @@ class FallbackQuestions {
   /// 上司モード用の前置き（v0.2 項目1）。質問の骨格と選択肢は共通で、
   /// boss のときだけ各質問の前置きを詰める調子に差し替える。
   static const Map<String, String> _bossPrefixes = {
+    'origin': '原点を確かめよう。',
     'who': '対象をはっきりさせよう。',
     'why': '体験の芯を決めよう。',
     'what': '形を決めよう。',
@@ -345,7 +358,12 @@ class LocalMemoBuilder {
     bool reviewDraft = false,
   }) {
     final slots = <String, String>{};
-    final selection = <String, String>{};
+    final selectionIds = <String, List<String>>{};
+    void addSelection(String field, String id) {
+      final list = selectionIds.putIfAbsent(field, () => <String>[]);
+      if (!list.contains(id)) list.add(id);
+    }
+
     for (final question in FallbackQuestions.questions) {
       for (var index = answers.length - 1; index >= 0; index--) {
         final entry = answers[index];
@@ -356,8 +374,12 @@ class LocalMemoBuilder {
         }
         if (reviewDraft) {
           if (entry.substantiveAnswer.isEmpty) continue;
-          final field = question.id == 'next' ? 'nextStep' : question.id;
-          selection[field] = 'a${index + 1}';
+          final field = switch (question.id) {
+            'next' => 'nextStep',
+            'origin' => 'why',
+            _ => question.id,
+          };
+          addSelection(field, 'a${index + 1}');
         } else {
           slots[question.id] = entry.answer;
         }
@@ -365,19 +387,42 @@ class LocalMemoBuilder {
       }
     }
     if (reviewDraft) {
+      // きっかけ（origin）と目指す体験（why）の2問以外は最新1件に絞る。
+      final whyTemplateIds = List<String>.of(selectionIds['why'] ?? const []);
       for (var index = answers.length - 1; index >= 0; index--) {
         final entry = answers[index];
         if (entry.substantiveAnswer.isEmpty) continue;
         final field = switch (entry.axis) {
           'audience' || 'who' => 'who',
           'scene' || 'what' => 'what',
-          'obstacle' || 'why' => 'why',
+          'obstacle' || 'origin' || 'why' => 'why',
           'approach' || 'how' => 'how',
           _ => null,
         };
         if (field == null) continue;
-        selection.putIfAbsent(field, () => 'a${index + 1}');
+        final id = 'a${index + 1}';
+        if (field == 'why') {
+          if (whyTemplateIds.isEmpty) {
+            final list = selectionIds.putIfAbsent('why', () => <String>[]);
+            if (list.length < 2 && !list.contains(id)) list.insert(0, id);
+          } else if (!whyTemplateIds.contains(id) &&
+              (entry.questionId == 'origin' || entry.questionId == 'why')) {
+            addSelection('why', id);
+          }
+        } else if (!selectionIds.containsKey(field)) {
+          addSelection(field, id);
+        }
       }
+      final selection = <String, String>{
+        for (final entry in selectionIds.entries)
+          entry.key:
+              (List<String>.of(entry.value)..sort(
+                    (a, b) =>
+                        int.parse(a.substring(1))
+                            .compareTo(int.parse(b.substring(1))),
+                  ))
+                  .join(','),
+      };
       final grounded = ReviewDraftGrounding.fromAnswers(
         answers,
         budget: Prompts.standardBudget,
@@ -395,10 +440,22 @@ class LocalMemoBuilder {
         ? '「$title」— $form'
         : '「$title」— $formアプリ';
 
+    final origin = slot('origin');
+    final experience = slot('why');
+    final why = switch ((origin.isNotEmpty, experience.isNotEmpty)) {
+      (true, true) when origin != experience =>
+        RegExp(r'[。！？!?]$').hasMatch(origin)
+            ? '$origin$experience'
+            : '$origin。$experience',
+      (true, _) => origin,
+      (false, true) => experience,
+      (false, false) => '（まだ掘れていない）',
+    };
+
     return PlanMemo(
       what: what,
       who: slot('who').isEmpty ? '（まだ掘れていない）' : slot('who'),
-      why: slot('why').isEmpty ? '（まだ掘れていない）' : slot('why'),
+      why: why,
       how: slot('how').isEmpty ? '（まだ掘れていない）' : slot('how'),
       nextStep: slot('next').isEmpty ? '続きを深掘りする' : slot('next'),
       createdAt: now ?? DateTime.now(),

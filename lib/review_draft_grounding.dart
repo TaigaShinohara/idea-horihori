@@ -29,7 +29,7 @@ class ReviewDraftGrounding {
       caseSensitive: false,
     ),
     'why': RegExp(
-      r'^(?:困りごと|解決する課題|目的|理由|why)(?:は|[:：])\s*[^\s。！？!?]',
+      r'^(?:きっかけ|困りごと|解決する課題|目的|理由|why)(?:は|[:：])\s*[^\s。！？!?]',
       caseSensitive: false,
     ),
     'how': RegExp(
@@ -116,7 +116,7 @@ class ReviewDraftGrounding {
   static String? _axisField(String? axis) => switch (axis) {
     'audience' || 'who' => 'who',
     'scene' || 'what' => 'what',
-    'obstacle' || 'why' => 'why',
+    'obstacle' || 'origin' || 'why' => 'why',
     'approach' || 'how' => 'how',
     _ => null,
   };
@@ -214,14 +214,29 @@ class ReviewDraftGrounding {
   }) {
     final used = <String>{};
     String resolve(String key) {
-      final id = selection[key];
-      for (final item in _evidence) {
-        if (item.id == id && (item.field ?? 'openQuestions') == key) {
-          used.add(item.id);
-          return item.text;
+      final raw = selection[key];
+      if (raw == null || raw.isEmpty) return '';
+      final ids = raw
+          .split(',')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      final parts = <String>[];
+      for (final id in ids) {
+        for (final item in _evidence) {
+          if (item.id == id && (item.field ?? 'openQuestions') == key) {
+            used.add(item.id);
+            if (!parts.contains(item.text)) parts.add(item.text);
+          }
         }
       }
-      return '';
+      if (parts.isEmpty) return '';
+      final buf = StringBuffer(parts.first);
+      for (var i = 1; i < parts.length; i++) {
+        if (!RegExp(r'[。！？!?\n]$').hasMatch(buf.toString())) buf.write('。');
+        buf.write(parts[i]);
+      }
+      return buf.toString();
     }
 
     final what = resolve('what');

@@ -105,13 +105,13 @@ void main() {
   });
 
   group('フォールバック質問', () {
-    test('5問の定型セットがあり順に出る', () {
-      expect(FallbackQuestions.questions.length, 5);
-      // v0.6.7: 先頭2問は固定質問（目指す体験→ターゲット）。
-      expect(FallbackQuestions.nextAfter(0)?.id, 'why');
-      expect(FallbackQuestions.nextAfter(1)?.id, 'who');
-      expect(FallbackQuestions.nextAfter(4)?.id, 'next');
-      expect(FallbackQuestions.nextAfter(5), isNull);
+    test('6問の定型セット（きっかけ→体験→使う人→形→助け方→最初の一歩）が順に出る', () {
+      expect(FallbackQuestions.questions.length, 6);
+      expect(FallbackQuestions.nextAfter(0)?.id, 'origin');
+      expect(FallbackQuestions.nextAfter(1)?.id, 'why');
+      expect(FallbackQuestions.nextAfter(2)?.id, 'who');
+      expect(FallbackQuestions.nextAfter(5)?.id, 'next');
+      expect(FallbackQuestions.nextAfter(6), isNull);
     });
     test('全質問に選択肢が3つある', () {
       for (final q in FallbackQuestions.questions) {
@@ -121,7 +121,7 @@ void main() {
     test('LocalBackendは既出質問を飛ばす', () async {
       final backend = LocalBackend();
       final history = [
-        const QaEntry(questionId: 'who', question: '', answer: '自分みたいな個人'),
+        const QaEntry(questionId: 'origin', question: '', answer: '困ったことがあった'),
       ];
       final q = await backend.nextQuestion(idea: _idea(), history: history);
       expect(q.id, 'why');
@@ -155,7 +155,7 @@ void main() {
         version: 1,
       );
       expect(memo.who, '自分と同じことで困っている人');
-      expect(memo.why, '困ったときにすぐ助かる');
+      expect(memo.why, '自分が実際に困ったことがあった。困ったときにすぐ助かる');
       expect(memo.what, contains('天気アプリ'));
       expect(memo.what, contains('サッと記録する'));
       expect(memo.how, '自動でやってくれる');
@@ -268,10 +268,10 @@ void main() {
       final memo = LocalMemoBuilder.build(
         title: 'x',
         answers: const [
-          QaEntry(questionId: 'who', question: 'ターゲットは？', answer: '古い相手'),
+          QaEntry(questionId: 'who', question: '誰に使ってほしい？', answer: '古い相手'),
           QaEntry(
             questionId: 'who',
-            question: '対象をはっきりさせよう。ターゲットは？',
+            question: '対象をはっきりさせよう。誰に使ってほしい？',
             answer: '新しい相手',
           ),
         ],
@@ -350,23 +350,39 @@ void main() {
       expect(withFull.id, startsWith('extra'));
 
       // DigScreen がローカル時に渡す「現セッションのみ」の履歴では
-      // 固定質問（目指す体験）から始まる
+      // 固定質問（思いついたきっかけ→どんな体験にしたいか→誰に使ってほしいか）の順に出る
       final q = await backend.nextQuestion(idea: _idea(), history: const []);
-      expect(q.id, 'why');
+      expect(q.id, 'origin');
       final q2 = await backend.nextQuestion(
         idea: _idea(),
         history: const [
-          QaEntry(questionId: 'why', question: '目指す体験は？', answer: '楽になる'),
+          QaEntry(
+            questionId: 'origin',
+            question: 'このアイデアを思いついたきっかけは？',
+            answer: '困ったことがあった',
+          ),
         ],
       );
-      expect(q2.id, 'who');
+      expect(q2.id, 'why');
+      final q3 = await backend.nextQuestion(
+        idea: _idea(),
+        history: const [
+          QaEntry(
+            questionId: 'origin',
+            question: 'このアイデアを思いついたきっかけは？',
+            answer: '困ったことがあった',
+          ),
+          QaEntry(questionId: 'why', question: 'どんな体験にしたい？', answer: '楽になる'),
+        ],
+      );
+      expect(q3.id, 'who');
     });
   });
 
   group('シリアライズ往復', () {
     test('Idea の toJson/fromJson でセッションとメモが保たれる', () {
       final idea = _idea(sessions: [_sessionWith(2)], memos: [_memo(1)]);
-      idea.sessions.first.pendingQuestion = FallbackQuestions.questions[2];
+      idea.sessions.first.pendingQuestion = FallbackQuestions.questions[3];
       final restored = Idea.fromJson(idea.toJson());
       expect(restored.title, idea.title);
       expect(restored.totalAnswers, 2);

@@ -136,8 +136,8 @@ void main() {
     test('リモート失敗時はローカルへ倒れ、失敗が記録される', () async {
       final backend = ResilientBackend(const _FakeRemote(fail: true));
       final q = await backend.nextQuestion(idea: _idea(), history: const []);
-      // ローカルの定型質問が返る（v0.6.7: 先頭は固定質問「目指す体験」）
-      expect(q.id, 'why');
+      // ローカルの定型質問が返る（先頭は固定質問「思いついたきっかけ」）
+      expect(q.id, 'origin');
       expect(backend.lastSource, AnswerSource.local);
       expect(backend.lastRemoteFailed, isTrue);
       // 画面のモード判定とつなげると templateFailed になる
@@ -150,7 +150,7 @@ void main() {
     test('キー未設定（remote なし）は失敗扱いにならない', () async {
       final backend = ResilientBackend(null);
       final q = await backend.nextQuestion(idea: _idea(), history: const []);
-      expect(q.id, 'why');
+      expect(q.id, 'origin');
       expect(backend.lastSource, AnswerSource.local);
       expect(backend.lastRemoteFailed, isFalse);
       expect(

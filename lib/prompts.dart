@@ -7,10 +7,11 @@ import 'review_draft_grounding.dart';
 
 /// Gemini へ渡すプロンプト生成と、応答JSONの解釈（純ロジック寄り）。
 class Prompts {
-  /// 言葉づかいの共通指示（本人の指示 2026-12-07: 選択肢が小難しいので、
-  /// 誰でも分かる読みやすい言葉で）。質問・選択肢・下書きに適用する。
+  /// 言葉づかいの共通指示。質問・選択肢・企画メモ・コンセプト・名前候補に適用する。
   static const plainWordsLine =
-      '言葉づかいは、誰でもすぐ分かるやさしい日本語にすること。難しい言葉・抽象的な言い回し・カタカナ語は避け、短く具体的に書くこと';
+      '言葉づかいは、誰でもすぐ分かるやさしい日本語かつ正確な表現にすること。'
+      '専門用語・ビジネス語・不要なカタカナ語（UX、ペイン、ソリューション、マネタイズ、最適化、担保等）や抽象語は避け、'
+      '主語と述語のねじれや助詞の不自然さがない自然な文で具体的に書くこと';
 
   static const int maxTextLength = 500;
   static const int maxQuestionLength = 200;
@@ -34,16 +35,28 @@ class Prompts {
   static const reviewMemoSchema = {
     'type': 'object',
     'properties': {
-      'catch': {'type': 'string', 'description': '企画の芯を表すキャッチコピー（1文・30字前後）'},
-      'what': {'type': 'string', 'description': '何を作るか（未定なら空文字）'},
-      'who': {'type': 'string', 'description': '誰のためか（未定なら空文字）'},
-      'why': {'type': 'string', 'description': 'どんな困りごとを解くか（未定なら空文字）'},
-      'how': {'type': 'string', 'description': 'どうやって助けるか（未定なら空文字）'},
+      'catch': {
+        'type': 'string',
+        'description': '誰のどんな場面がどう良くなるかが一目で伝わるキャッチコピー（自然な1文・20〜35字目安）',
+      },
+      'what': {
+        'type': 'string',
+        'description': 'どんなアプリで、使うと何ができるかが一読で分かる説明（1〜2文）',
+      },
+      'who': {'type': 'string', 'description': 'どんな人が、いつ・どんな場面で使うか（1〜2文）'},
+      'why': {
+        'type': 'string',
+        'description': '思いついたきっかけや実体験から見えた困りごとと、解消したあとの理想の状態（1〜2文）',
+      },
+      'how': {'type': 'string', 'description': '困りごとを無理なく解決する具体的な仕組み・工夫（1〜2文）'},
       'openQuestions': {
         'type': 'string',
-        'description': '未確認・迷っていること（なければ空文字）',
+        'description': 'まだ判断材料がなく試して確かめたいこと（なければ空文字）',
       },
-      'nextStep': {'type': 'string', 'description': '次に試すこと（未定なら空文字）'},
+      'nextStep': {
+        'type': 'string',
+        'description': '作り込む前に手元ですぐ試せる具体的で小さな一歩（1文）',
+      },
     },
     'required': _draftFields,
   };
@@ -187,24 +200,28 @@ class Prompts {
         ? ''
         : '\n${viewpoint.promptLine}こと。';
     final contrarianLine = contrarian
-        ? '\n今回は逆張りとして、このアイデアが失敗するとしたら何が原因かを聞く質問にすること。'
+        ? '\n今回は逆張りとして、このアイデアが失敗するとしたら何が原因か（使う人が途中でやめてしまう場面や、見落としやすい落とし穴）を具体的に聞く質問にすること。'
         : '';
     return '''
-あなたはアプリのアイデアを深掘りするインタビュアーです。あなたの役割: ${style.personaPrompt}
+あなたはアプリのアイデアを深掘りし、本人がまだ言葉にできていない本音や原体験まですくい上げるインタビュアーです。あなたの役割: ${style.personaPrompt}
 アイデア: 「${_clip(title, 120)}」${note.isEmpty ? '' : '\nメモ: ${_clip(note, budget ~/ 10)}'}$memoPart$conceptPart
 これまでのやりとり:
 ${_historyText(history, budget)}
 
 次に聞く質問を「1つだけ」考えてください。条件:
-- ユーザーのメモと、これまでの回答すべてを踏まえて考える。すでに決まったことは聞き直さない
-- 企画書の5項目（何を作るか／ターゲット／目指す体験・なぜ作るか／どうやって実現するか／次の一歩）のうち、まだ埋まっていない・弱い項目を埋める質問にする
-- 選択肢は、メモと回答の内容に即した具体的なものにする。ふわっとした一般論の選択肢は禁止
-- 回答の選択肢をちょうど3つ作る。3つ目は発想を広げる選択肢にする
-- 選択肢のうち最もおすすめの1つには、末尾に「（推奨）」を付ける
+- ユーザーのメモと、これまでの回答すべてを踏まえて考える。すでに決まったことや同じ趣旨のことは聞き直さない
+- 企画書（なぜ思いついたか・解きたい困りごと／誰のどんな場面か／何を作るか／どうやって無理なく助けるか／最初の一歩）のうち、まだ曖昧な部分を次の優先順で深掘りする:
+  1. 思いついたきっかけの奥にある「一番モヤッとした場面」「今のやり方で足りない理由」「本当に助けたい人とその状況」がまだ曖昧なら、そこを具体化する
+  2. 困りごとと使う人が見えていれば、「何をどう助けると一番うれしいか」「逆に絶対に入れたくない面倒な手間は何か」という解決の芯を具体化する
+  3. 企画の輪郭が揃っていれば、作り始める前に手元で小さく確かめる最初の一歩を聞く
+- 抽象的に「機能は？」「ターゲットは？」と聞くのではなく、具体的な場面や気持ちを思い浮かべて直感で答えられる問いにする
+- 回答の選択肢をちょうど3つ作る。本人がうまく言葉にできていない感覚や本音を先回りして言語化し、「まさにそれ」と選べる具体的な文にする（ふわっとした一般論は禁止）
+- 1つ目はこれまでの文脈から最も核心を突く選択肢にし、末尾に「（推奨）」を付ける。2つ目は別の現実的な角度、3つ目は本人が気づいていない視点や発想を広げる選択肢にする
+- 質問の問いかけに対して、3つの選択肢すべての主語・文末が文法的に正確に噛み合うように揃える
 - $choiceFormLine
 - $plainWordsLine
-- 質問文は「？」で終わる1文にし、前置きや説明を付けず60字以内にする
-- 質問も選択肢も短く、日本語で$viewpointLine$contrarianLine
+- 質問文は「？」で終わる自然な1文にし、前置きや説明を付けず60字以内にする
+- 質問も選択肢も簡潔な日本語で$viewpointLine$contrarianLine
 出力はJSONのみ（コードフェンス禁止）:
 {"id":"q${history.length + 1}","text":"質問文","choices":["選択肢1（推奨）","選択肢2","選択肢3"]}
 ''';
@@ -227,7 +244,7 @@ ${_historyText(history, budget)}
     'required': ['id', 'text', 'choices'],
   };
 
-  /// 固定質問（目指す体験／ターゲット）用の選択肢だけを生成させるプロンプト。
+  /// 固定質問（思いついたきっかけ／どんな体験にしたいか 等）用の選択肢だけを生成させるプロンプト。
   /// 質問文はアプリ側で固定し、AI はメモと回答に即した選択肢3つを作る。
   static const choicesSchema = {
     'type': 'object',
@@ -254,23 +271,32 @@ ${_historyText(history, budget)}
   }) {
     final conceptPart = _conceptBlock(conceptSet, budget);
     final focusPart = switch (questionId) {
-      'who' => '\n- 選択肢は「使う人」を表す。「〜な人」「〜している人」のように人で書く。機能や体験の説明は書かない',
-      'why' => '\n- 選択肢は「使った人がどう感じるか・どうなれるか」を書く。機能名や作り方は書かない',
+      'origin' =>
+        '\n- 選択肢は、本人がこのアイデアを思いついた裏にある「具体的な実体験・日常の小さな不便・ふとした願い」を推測して書く'
+            '\n- 本人がまだ言葉にできていないモヤモヤや本音を代弁し、「そう、これがきっかけだった」と気づける具体的な場面や気持ちにする'
+            '\n- 1つ目は一番ありそうな実体験や困りごと（推奨）、2つ目は別の角度の不便さや違和感、3つ目は前向きな好奇心や「こうなったら嬉しい」という願いにする'
+            '\n- 「〜したときに困った」「〜を面倒に感じた」「〜できたら嬉しいと思った」のように、きっかけを表す言い切りの文で書く（機能の説明は書かない。「〜から」「〜ので」で終えない）',
+      'who' =>
+        '\n- 選択肢は「使う人」を具体的な状況つきで表す。「〜で困っている人」「〜したい人」のように人で書く。機能や体験の説明は書かない',
+      'why' =>
+        '\n- これまでのきっかけを踏まえ、困りごとや願いが解消されたとき「使った人がどう感じるか・毎日がどう変わるか」を書く'
+            '\n- 本人が本当に大事にしたい安心感や心地よさなど、言葉になりきっていない理想の状態をすくい上げる。機能名や作り方は書かない',
       _ => '',
     };
     final excludedPart = excludedChoices.isEmpty
         ? ''
-        : '\n前回出した選択肢（${excludedChoices.join('／')}）とは違う選択肢にすること。';
+        : '\n前回出した選択肢（${excludedChoices.join('／')}）とは違う切り口の選択肢にすること。';
     return '''
-あなたはアプリのアイデアを深掘りするインタビュアーです。
+あなたはアプリのアイデアを深掘りし、本人の言葉になっていない本音を引き出すインタビュアーです。
 アイデア: 「${_clip(title, 120)}」${note.isEmpty ? '' : '\nメモ: ${_clip(note, budget ~/ 10)}'}$conceptPart
 これまでのやりとり:
 ${_historyText(history, budget)}
 
 質問「$questionText」への回答の選択肢をちょうど3つ作ってください。条件:
-- ユーザーのメモと、これまでの回答すべてを踏まえる。具体的な内容に即した選択肢にする。ふわっとした一般論は禁止
-- 3つ目は発想を広げる選択肢にする
-- 最もおすすめの1つには、末尾に「（推奨）」を付ける$focusPart
+- ユーザーのメモと、これまでの回答すべてを踏まえる。このアイデア固有の具体的な選択肢にし、どのアイデアにも当てはまる一般論は禁止
+- 質問に対する答えとして、3つとも自然な日本語で文法が正確に噛み合う形にする
+- 3つ目は視点を少し広げる選択肢にする
+- 最も核心を突くおすすめの1つには、末尾に「（推奨）」を付ける$focusPart
 - $choiceFormLine
 - $plainWordsLine$excludedPart
 出力はJSONのみ（コードフェンス禁止）:
@@ -298,14 +324,22 @@ ${_historyText(history, budget)}
   static final _truncatedEnding = RegExp(
     r'(が|を|へ|や|から|ので|のに|けど|けれど|より|[、，,・…])$',
   );
+  static final _truncatedOriginEnding = RegExp(
+    r'(が|を|へ|や|のに|けど|けれど|より|[、，,・…])$',
+  );
 
-  static bool _looksTruncated(String choice) =>
-      _truncatedEnding.hasMatch(stripRecommendedMark(choice).trim());
+  static bool _looksTruncated(String choice, {String questionId = ''}) {
+    final text = stripRecommendedMark(choice).trim();
+    final pattern = questionId == 'origin'
+        ? _truncatedOriginEnding
+        : _truncatedEnding;
+    return pattern.hasMatch(text);
+  }
 
   /// 選択肢の形の指示。端末AIは出力例の「選択肢1（推奨）」を写したり、
   /// 選択肢を問いの形（「〜できるか？」）で書いたりするため明示する。
   static const choiceFormLine =
-      '選択肢は「〜する」「〜な人」のような答えの形で書く。「？」で終わる問いの形にしない。「選択肢1」や「1.」などの番号・見出しは付けない';
+      '選択肢は「〜する」「〜な人」「〜したとき」のような完結した答えの形で書く。「？」で終わる問いの形にしない。「選択肢1」や「1.」などの番号・見出しは付けない';
 
   /// 選択肢の先頭に付いた番号・見出し（「選択肢1」「1.」「①」「A)」「・」など）。
   /// 「1日1回」「3つの」のような本文の数字は、区切り記号が続かないので残す。
@@ -348,7 +382,7 @@ ${_historyText(history, budget)}
         .where((s) => s.isNotEmpty)
         .where((s) => _safeText(s) && s.length <= maxChoiceLength)
         .where((s) => !_looksLikeQuestion(s))
-        .where((s) => !_looksTruncated(s))
+        .where((s) => !_looksTruncated(s, questionId: questionId))
         .where((s) => questionId != 'who' || !_looksLikeFeature(s))
         .toSet()
         .take(3)
@@ -542,16 +576,23 @@ $descriptions
           '\n出力はJSONのみ（コードフェンス禁止）:\n'
           '{"catch":"キャッチコピー","what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","openQuestions":"未確認のこと","nextStep":"次に試すこと"}';
       return '''
-アプリのアイデア「$titleText」の確認用下書きを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
-各項目は元メモの制約と今回の回答をふまえ、1〜2文の簡潔な日本語でまとめてください。
-$plainWordsLine
-catch には、この企画の芯を表す魅力的なキャッチコピーを1文（30字前後）で書いてください。
-すべての項目を必ず埋めてください。回答で直接決まっていない項目も、タイトル・元メモ・回答全体から最もふさわしい内容を考えて補ってください。本当に判断材料がない事柄だけ「未確認のこと」に書いてください。${structuredOutput ? '' : plainFormat}
+アプリのアイデア「$titleText」を、誰が読んでも内容が正確に伝わる企画書の下書きに整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
+整理のルール:
+- 元メモの条件・制約と今回の回答を守り、回答の断片をただ並べるのではなく「なぜ（きっかけ・困りごと）→ 誰に → 何を作る → どうやって → 次の一歩」が一本の筋として自然につながるように書く
+- 本人がうまく言葉にしきれなかった背景や価値も、発言の意図から飛躍しない範囲でわかりやすく言語化して補う
+- $plainWordsLine
+- catch: 誰のどんな場面がどう良くなるかが一目で伝わるキャッチコピー（自然な1文・20〜35字目安。大げさな宣伝文句や意味の曖昧な造語は避ける）
+- what: どんなアプリで、使うと何ができるかが一読で分かる説明（1〜2文）
+- who: どんな人が、いつ・どんな場面で使うかが具体的に浮かぶ説明（1〜2文）
+- why: 思いついたきっかけや実体験から見えた本当の困りごとと、解消したあとに得られる体験（1〜2文）
+- how: 使う人が迷わず無理なく目的を果たせる具体的な仕組みや工夫（1〜2文）
+- nextStep: いきなり作り込まず、今日・今週すぐ手元で確かめられる小さな一歩（1文）
+- すべての項目を必ず埋めてください。回答で直接決まっていない項目も、タイトル・元メモ・回答全体から最もふさわしい内容を考えて補ってください。本当に判断材料がない事柄だけ「未確認のこと」(openQuestions) に書いてください。${structuredOutput ? '' : plainFormat}
 ''';
     }
     return '''
 アプリのアイデア「$titleText」の企画メモを整理してください。あなたの役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
-各項目は1〜2文の日本語で、元メモの制約と今回の回答を守り、根拠のない内容は加えず未確認と書いてください。
+各項目は1〜2文の日本語で、元メモの制約と今回の回答を守り、一読で意味が通る形に整えてください。根拠のない内容は加えず未確認と書いてください。
 $plainWordsLine
 出力はJSONのみ（コードフェンス禁止）:
 {"what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","nextStep":"次の一歩"}
@@ -569,8 +610,9 @@ $plainWordsLine
 ${_memoText(memo, budget)}
 
 このアプリの名前の候補をちょうど3つ考えてください。条件:
-- 短く、呼びやすく、覚えやすいこと
-- 日本語／英語の混在可
+- 短く、声に出して読みやすく、何のアプリかがすぐ想像できること
+- 意味の分かりにくい造語や難しい横文字だけにせず、誰でも親しめる言葉を使うこと（やさしい日本語、または分かりやすい英語との組み合わせ可）
+- 3つは少しずつ違う切り口（機能が一目で分かる名前／使う場面が浮かぶ名前／親しみやすい名前）で出すこと
 出力はJSONのみ（コードフェンス禁止）:
 {"candidates":["候補1","候補2","候補3"]}
 ''';
@@ -590,9 +632,10 @@ ${_memoText(memo, budget)}
 ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budget ~/ 10)}'}
 
 この企画の「コンセプト」と、それを支える「コアピラー」をちょうど3つ定義してください。条件:
-- コンセプトは1文（60字以内）。誰に・何を届ける企画かが一目で分かること
-- コアピラーはそれぞれ短い句（20字以内）で、互いに重ならず、コンセプトの実現に欠かせない柱にすること
+- コンセプトは1文（60字以内）。誰の・どんな困りごとや場面を・どう変える企画かが一目で正確に分かること
+- コアピラーはそれぞれ短い句（20字以内）で、互いに重ならず、コンセプトを実現するための具体的な約束ごとにすること
 - 企画メモに書かれていないことは足さないこと
+- $plainWordsLine
 出力はJSONのみ（コードフェンス禁止）:
 {"concept":"コンセプト1文","pillars":["柱1","柱2","柱3"]}
 ''';
@@ -732,19 +775,31 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
     return question;
   }
 
+  static final _questionPrefix = RegExp(
+    r'^(?:次の質問|質問文|質問|問い)\s*[:：]\s*|^[QqＱ]\s*[0-9０-９]*\s*[.．:：]\s*',
+  );
+
+  /// AIが質問文の先頭に付けた「質問：」「Q1:」などの見出しを外す。
+  static String cleanQuestionText(String value) {
+    final trimmed = value.trim();
+    final stripped = trimmed.replaceFirst(_questionPrefix, '').trim();
+    return stripped.isEmpty ? trimmed : stripped;
+  }
+
   static DigQuestion? parseQuestion(String text) {
     final j = extractJson(text);
     if (j == null) return null;
     final rawText = j['text'];
     final rawChoices = j['choices'];
     if (rawText is! String || rawChoices is! List) return null;
-    final qText = rawText.trim();
+    final qText = cleanQuestionText(rawText);
     final choices = rawChoices
         .whereType<String>()
         .map(cleanChoice)
         .where((s) => s.isNotEmpty)
         .where((s) => _safeText(s) && s.length <= maxChoiceLength)
         .where((s) => !_looksLikeQuestion(s))
+        .where((s) => !_looksTruncated(s))
         .toSet()
         .take(3)
         .toList();

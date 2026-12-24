@@ -63,11 +63,15 @@ void main() {
     final store = _Store();
     await store.load();
     final idea = await store.addIdea('映画の感想を共有する', '');
-    await tester.pumpWidget(MaterialApp(home: DigScreen(store: store, idea: idea)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('目指す体験は？'), findsOneWidget);
+    expect(find.text('このアイデアを思いついたきっかけは？'), findsOneWidget);
     expect(find.text('設定を開く'), findsNothing);
     expect(find.textContaining('APIキー'), findsNothing);
     expect(find.textContaining('あと3問で企画メモにできます'), findsOneWidget);
@@ -95,7 +99,9 @@ void main() {
       ],
     );
     await tester.pumpWidget(
-      MaterialApp(home: DigScreen(store: store, idea: withMemo)),
+      MaterialApp(
+        home: DigScreen(store: store, idea: withMemo),
+      ),
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -168,12 +174,16 @@ void main() {
     await store.load();
     final idea = await store.addIdea('映画の感想を共有する', '');
     final semantics = tester.ensureSemantics();
-    await tester.pumpWidget(MaterialApp(home: DigScreen(store: store, idea: idea)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DigScreen(store: store, idea: idea),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('目指す体験は？'), findsOneWidget);
-    expect(find.text('困ったときにすぐ助かる'), findsOneWidget);
-    expect(find.bySemanticsLabel('困ったときにすぐ助かる'), findsOneWidget);
+    expect(find.text('このアイデアを思いついたきっかけは？'), findsOneWidget);
+    expect(find.text('自分が実際に困ったことがあった'), findsOneWidget);
+    expect(find.bySemanticsLabel('自分が実際に困ったことがあった'), findsOneWidget);
     semantics.dispose();
   });
 }

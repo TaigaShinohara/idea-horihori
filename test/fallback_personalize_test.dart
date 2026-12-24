@@ -8,15 +8,15 @@ import 'package:horihori/models.dart';
 Idea _idea(String title, {String note = ''}) =>
     Idea(id: title, title: title, note: note, createdAt: DateTime(2026));
 
-/// チップの先頭を押し続けて5問答える（定型経路）。
-Future<List<DigQuestion>> _runFive(
+/// チップの先頭を押し続けて基本6問すべてに答える（定型経路）。
+Future<List<DigQuestion>> _runBasic(
   Idea idea, {
   DigStyle style = DigStyle.friend,
 }) async {
   final backend = LocalBackend();
   final history = <QaEntry>[];
   final asked = <DigQuestion>[];
-  for (var i = 0; i < 5; i++) {
+  for (var i = 0; i < FallbackQuestions.questions.length; i++) {
     final q = await backend.nextQuestion(
       idea: idea,
       history: history,
@@ -41,9 +41,9 @@ Future<List<DigQuestion>> _runFive(
 
 void main() {
   test('同じチップ回答でも、3問目以降の質問にタイトルが出る', () async {
-    final a = await _runFive(_idea('お弁当の献立ノート'));
-    final b = await _runFive(_idea('忘れ物チェッカー'));
-    for (var i = 2; i < 5; i++) {
+    final a = await _runBasic(_idea('お弁当の献立ノート'));
+    final b = await _runBasic(_idea('忘れ物チェッカー'));
+    for (var i = 2; i < FallbackQuestions.questions.length; i++) {
       expect(a[i].text, contains('お弁当の献立ノート'), reason: a[i].id);
       expect(b[i].text, contains('忘れ物チェッカー'), reason: b[i].id);
       expect(a[i].text, isNot(b[i].text));
@@ -54,7 +54,7 @@ void main() {
   });
 
   test('最初の一歩の選択肢にタイトルが入り、急かす語はない', () async {
-    final q = (await _runFive(_idea('お弁当の献立ノート')))[4];
+    final q = (await _runBasic(_idea('お弁当の献立ノート'))).last;
     expect(q.choices.length, 3);
     for (final c in q.choices) {
       expect(c, contains('お弁当の献立ノート'));
@@ -123,7 +123,7 @@ void main() {
   });
 
   test('上司モードでも本文末尾は定型のまま、メモ整形は定型回答として読む', () async {
-    final qs = await _runFive(_idea('献立ノート'), style: DigStyle.boss);
+    final qs = await _runBasic(_idea('献立ノート'), style: DigStyle.boss);
     expect(qs[2].text.contains('\n'), isTrue);
     final answers = [
       for (final q in qs)
@@ -139,8 +139,9 @@ void main() {
       answers: answers,
       version: 1,
     );
-    expect(memo.how, answers[3].answer);
-    expect(memo.nextStep, answers[4].answer);
-    expect(memo.what, contains(answers[2].answer));
+    expect(memo.who, answers[2].answer);
+    expect(memo.what, contains(answers[3].answer));
+    expect(memo.how, answers[4].answer);
+    expect(memo.nextStep, answers[5].answer);
   });
 }
