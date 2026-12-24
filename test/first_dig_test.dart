@@ -161,16 +161,16 @@ void main() {
       history: const [],
       firstDig: const FirstDigContext(),
     );
-    expect(first.id, 'why');
-    expect(first.text, '目指す体験は？');
+    expect(first.id, 'origin');
+    expect(first.text, 'このアイデアを思いついたきっかけは？');
     expect(first.source, AnswerSource.local);
     final second = await backend.nextQuestion(
       idea: _idea(),
       history: const [_answer],
       firstDig: const FirstDigContext(firstAnswer: _answer),
     );
-    expect(second.id, 'who');
-    expect(second.text, 'ターゲットは？');
+    expect(second.id, 'why');
+    expect(second.text, 'どんな体験にしたい？');
     // 「別の質問」は固定質問の文面を変えず、選択肢だけを差し替える。
     final alternative = await backend.nextQuestion(
       idea: _idea(),
@@ -189,20 +189,20 @@ void main() {
       firstDig: const FirstDigContext(),
       viewpoint: DigViewpoint.money,
     );
-    expect(first.id, 'why');
+    expect(first.id, 'origin');
     final history = [
       QaEntry(
-        questionId: 'why',
+        questionId: 'origin',
         question: first.text,
-        answer: '困ったときにすぐ助かる',
+        answer: '自分が実際に困ったことがあった',
         axis: 'why',
         source: first.source,
       ),
       const QaEntry(
-        questionId: 'who',
-        question: 'ターゲットは？',
-        answer: '使う本人',
-        axis: 'who',
+        questionId: 'why',
+        question: 'どんな体験にしたい？',
+        answer: '困ったときにすぐ助かる',
+        axis: 'why',
       ),
     ];
     final next = await backend.nextQuestion(
@@ -272,7 +272,7 @@ void main() {
         ]);
         // 選択肢はメモと1問目の回答を見て作る（リクエストに両方が入る）。
         expect(request.body, contains(_answer.answer));
-        expect(request.body, contains('ターゲットは？'));
+        expect(request.body, contains('どんな体験にしたい？'));
         return http.Response.bytes(
           utf8.encode(
             jsonEncode({
@@ -283,9 +283,9 @@ void main() {
                       {
                         'text': jsonEncode({
                           'choices': [
-                            '返品期限を忘れがちな通販ユーザー（推奨）',
-                            'レシートを捨てられない人',
-                            '家族の買い物を任される人',
+                            '返品期限を迷わずすぐ確認できて安心できる（推奨）',
+                            'レシートを探し回る手間がなくなる',
+                            '買い物のあとも気持ちよく整理できる',
                           ],
                         }),
                       },
@@ -305,8 +305,8 @@ void main() {
       firstDig: const FirstDigContext(firstAnswer: _answer),
     );
     expect(calls, 1);
-    expect(question.id, 'who');
-    expect(question.text, 'ターゲットは？');
+    expect(question.id, 'why');
+    expect(question.text, 'どんな体験にしたい？');
     expect(question.choices.first, endsWith('（推奨）'));
   });
 }

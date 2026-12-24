@@ -163,11 +163,11 @@ void main() {
       );
     });
 
-    test('端末AIでも初回は固定2問（体験→ターゲット）で選択肢だけAI生成', () async {
+    test('端末AIでも初回は固定2問（きっかけ→体験）で選択肢だけAI生成', () async {
       final client = FakeOnDeviceClient(
         responses: [
+          '{"choices":["散歩中に見つけた良い道を忘れてしまった","同じ道ばかり歩いて飽きていた","歩いた記録をあとで見返したかった"]}',
           '{"choices":["静けさを取り戻す","小さな達成感を味わう","誰かと笑い合う"]}',
-          '{"choices":["在宅ワーカー","学生","子育て中の親"]}',
         ],
       );
       final b = OnDeviceBackend(client: client);
@@ -176,13 +176,17 @@ void main() {
         history: const [],
         firstDig: const FirstDigContext(),
       );
-      expect(q1.id, 'why');
-      expect(q1.text, '目指す体験は？');
-      expect(q1.choices, ['静けさを取り戻す', '小さな達成感を味わう', '誰かと笑い合う']);
+      expect(q1.id, 'origin');
+      expect(q1.text, 'このアイデアを思いついたきっかけは？');
+      expect(q1.choices, [
+        '散歩中に見つけた良い道を忘れてしまった',
+        '同じ道ばかり歩いて飽きていた',
+        '歩いた記録をあとで見返したかった',
+      ]);
       const firstAnswer = QaEntry(
-        questionId: 'why',
-        question: '目指す体験は？',
-        answer: '静けさを取り戻す',
+        questionId: 'origin',
+        question: 'このアイデアを思いついたきっかけは？',
+        answer: '散歩中に見つけた良い道を忘れてしまった',
         axis: 'why',
       );
       final q2 = await b.nextQuestion(
@@ -190,9 +194,9 @@ void main() {
         history: const [firstAnswer],
         firstDig: const FirstDigContext(firstAnswer: firstAnswer),
       );
-      expect(q2.id, 'who');
-      expect(q2.text, 'ターゲットは？');
-      expect(q2.choices, ['在宅ワーカー', '学生', '子育て中の親']);
+      expect(q2.id, 'why');
+      expect(q2.text, 'どんな体験にしたい？');
+      expect(q2.choices, ['静けさを取り戻す', '小さな達成感を味わう', '誰かと笑い合う']);
     });
 
     test('まとめJSONを解釈できる（体力測定つき）', () async {

@@ -58,6 +58,7 @@ void main() {
             answer(local(f[2], note), AnswerSource.local),
             answer(local(f[3], note), AnswerSource.local),
             answer(local(f[4], note), AnswerSource.local),
+            answer(local(f[5], note), AnswerSource.local),
           ],
           version: 1,
           reviewDraft: true,
@@ -71,10 +72,11 @@ void main() {
           memo.how,
           memo.openQuestions ?? '',
         ].join('\n');
-        expect(text, contains(local(f[2], note).choices.first));
-        expect(text, contains(f[3].choices.first));
+        expect(text, contains(local(f[3], note).choices.first));
+        expect(text, contains(f[4].choices.first));
         expect(memo.who, isNotEmpty);
-        expect(memo.why, isNotEmpty);
+        expect(memo.why, contains(f[0].choices.first));
+        expect(memo.why, contains(f[1].choices.first));
         expect(memo.nextStep, isNotEmpty);
         if (note.isEmpty) {
           expect(memo.what, isNotEmpty);
@@ -95,7 +97,7 @@ void main() {
           answer(f[0], AnswerSource.onDevice),
           answer(f[1], AnswerSource.onDevice),
           answer(aiQuestion, AnswerSource.onDevice),
-          answer(local(f[3], ''), AnswerSource.local),
+          answer(local(f[4], ''), AnswerSource.local),
         ],
         version: 1,
         reviewDraft: true,

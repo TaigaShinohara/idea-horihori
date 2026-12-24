@@ -217,31 +217,32 @@ void main() {
       expect(p, contains('失敗するとしたら'));
     });
 
-    test('定型1周目は基本5問完走を優先し、2周目以降の due で逆張りが出て二度出ない（R-01）', () async {
+    test('定型1周目は基本6問完走を優先し、2周目以降の due で逆張りが出て二度出ない（R-01）', () async {
       final backend = LocalBackend();
       final history = [
-        const QaEntry(questionId: 'who', question: '', answer: 'x'),
+        const QaEntry(questionId: 'origin', question: '', answer: 'x'),
         const QaEntry(questionId: 'why', question: '', answer: 'x'),
+        const QaEntry(questionId: 'who', question: '', answer: 'x'),
         const QaEntry(questionId: 'what', question: '', answer: 'x'),
       ];
-      // 1周目（メモ・過去セッションなし）では 4問目でも how が出る
-      final firstRoundQ4 = await backend.nextQuestion(
+      // 1周目（メモ・過去セッションなし）では due 指定でも how が出る
+      final firstRoundHow = await backend.nextQuestion(
         idea: _idea(),
         history: history,
         contrarianDue: true,
       );
-      expect(firstRoundQ4.id, 'how');
-      expect(firstRoundQ4.isContrarian, isFalse);
+      expect(firstRoundHow.id, 'how');
+      expect(firstRoundHow.isContrarian, isFalse);
 
-      // 5問目で next が出て基本5スロットを完走できる
-      final firstRoundQ5 = await backend.nextQuestion(
+      // 次の問で next が出て基本6スロットを完走できる
+      final firstRoundNext = await backend.nextQuestion(
         idea: _idea(),
         history: [
           ...history,
-          QaEntry(questionId: 'how', question: firstRoundQ4.text, answer: 'x'),
+          QaEntry(questionId: 'how', question: firstRoundHow.text, answer: 'x'),
         ],
       );
-      expect(firstRoundQ5.id, 'next');
+      expect(firstRoundNext.id, 'next');
 
       // 2周目（メモあり）では due のとき逆張りが出る
       final secondRoundIdea = _idea(memos: [_memo()]);

@@ -148,14 +148,41 @@ void main() {
       );
     });
 
-    test('ターゲットの選択肢プロンプトは人で書くよう指示する', () {
+    test('きっかけの選択肢プロンプトは実体験や言語化前の本音を拾うよう指示し、理由表現も許容する', () {
       final prompt = Prompts.fixedQuestionChoices(
         title: '散歩アプリ',
         history: const [],
-        questionText: 'ターゲットは？',
+        questionText: 'このアイデアを思いついたきっかけは？',
+        questionId: 'origin',
+      );
+      expect(prompt, contains('きっかけ'));
+      expect(prompt, contains('まだ言葉にできていない'));
+      // 小さいモデルが「〜から」「〜ので」で終えても、きっかけの質問では切り捨てない。
+      expect(
+        Prompts.parseChoices(
+          '{"choices":["良い散歩道を忘れて困ったから（推奨）","毎日同じ道に飽きたので","歩いた記録を残したかった"]}',
+          questionId: 'origin',
+        ),
+        ['良い散歩道を忘れて困ったから（推奨）', '毎日同じ道に飽きたので', '歩いた記録を残したかった'],
+      );
+      // 助詞で途中切れした選択肢はきっかけでも除外する。
+      expect(
+        Prompts.parseChoices(
+          '{"choices":["毎日の散歩を","良い道を忘れて困った","歩いた記録を残したかった"]}',
+          questionId: 'origin',
+        ),
+        ['良い道を忘れて困った', '歩いた記録を残したかった'],
+      );
+    });
+
+    test('使う人の選択肢プロンプトは人で書くよう指示する', () {
+      final prompt = Prompts.fixedQuestionChoices(
+        title: '散歩アプリ',
+        history: const [],
+        questionText: '誰に使ってほしい？',
         questionId: 'who',
       );
-      expect(prompt, contains('「使う人」を表す'));
+      expect(prompt, contains('「使う人」'));
     });
 
     test('選択肢プロンプトは質問文と履歴と推奨の指示を含む', () {
@@ -164,32 +191,74 @@ void main() {
         note: 'レシート画像は送らない',
         history: const [
           QaEntry(
-            questionId: 'why',
-            question: '目指す体験は？',
-            answer: '困ったときにすぐ助かる',
+            questionId: 'origin',
+            question: 'このアイデアを思いついたきっかけは？',
+            answer: '返品期限を過ぎて損をしたことがあった',
           ),
         ],
-        questionText: 'ターゲットは？',
+        questionText: 'どんな体験にしたい？',
+        questionId: 'why',
       );
-      expect(prompt, contains('ターゲットは？'));
-      expect(prompt, contains('困ったときにすぐ助かる'));
+      expect(prompt, contains('どんな体験にしたい？'));
+      expect(prompt, contains('返品期限を過ぎて損をしたことがあった'));
       expect(prompt, contains('（推奨）'));
     });
 
-    test('3問目以降の質問プロンプトは企画書の不足と推奨を指示する', () {
+    test('3問目以降の質問プロンプトは言語化できていない本音と文法の噛み合いを指示し、見出しや途中切れを整える', () {
       final prompt = Prompts.nextQuestion(
         title: '返品期限メモ',
         history: const [
           QaEntry(
+            questionId: 'origin',
+            question: 'このアイデアを思いついたきっかけは？',
+            answer: '返品期限を過ぎて損をしたことがあった',
+          ),
+          QaEntry(
             questionId: 'why',
-            question: '目指す体験は？',
+            question: 'どんな体験にしたい？',
             answer: '困ったときにすぐ助かる',
           ),
         ],
       );
       expect(prompt, contains('企画書'));
+      expect(prompt, contains('まだ言葉にできていない'));
+      expect(prompt, contains('文法的に正確に噛み合う'));
       expect(prompt, contains('（推奨）'));
       expect(prompt, contains('困ったときにすぐ助かる'));
+
+      final parsed = Prompts.parseQuestion(
+        '{"id":"q3","text":"質問：一番困るのはどんなときですか？",'
+        '"choices":["買い物から帰った直後（推奨）","レシートを財布に入れたまま忘れるとき","返品したい商品を"]}',
+      );
+      expect(parsed?.text, '一番困るのはどんなときですか？');
+      expect(parsed?.choices, ['買い物から帰った直後（推奨）', 'レシートを財布に入れたまま忘れるとき']);
+    });
+
+    test('企画メモ・コンセプト・名前候補のプロンプトにも平易で正確な言葉づかいを指示する', () {
+      final draft = Prompts.summarize(
+        title: '返品期限メモ',
+        history: const [],
+        reviewDraft: true,
+      );
+      expect(draft, contains('一本の筋として自然につながる'));
+      expect(draft, contains('主語と述語のねじれ'));
+      expect(draft, contains('不要なカタカナ語'));
+
+      final memo = PlanMemo(
+        what: '返品期限を記録して知らせるアプリ',
+        who: '通販をよく使う人',
+        why: '期限を忘れて返品できなくなる困りごとをなくす',
+        how: '買った日に期限を入れるだけで前日に知らせる',
+        nextStep: '手元の買い物1件で試す',
+        createdAt: DateTime(2026),
+        version: 1,
+      );
+      final concept = Prompts.conceptDraft(title: '返品期限メモ', memo: memo);
+      expect(concept, contains('やさしい日本語'));
+      expect(concept, contains('主語と述語のねじれ'));
+
+      final names = Prompts.nameCandidates(title: '返品期限メモ', memo: memo);
+      expect(names, contains('やさしい日本語'));
     });
   });
 

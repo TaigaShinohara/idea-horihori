@@ -135,7 +135,7 @@ abstract class _GuidedRemoteBackend implements GuidedDigBackend {
     FirstDigContext? firstDig,
   }) async {
     if (firstDig != null) {
-      // v0.6.7: 初回の2問は固定質問（目指す体験／ターゲット）。
+      // 初回の2問は固定質問（思いついたきっかけ／どんな体験にしたいか）。
       // 質問文は固定し、AI はメモと回答に即した選択肢だけを作る。
       // 解釈できなければ例外にして、定型の固定質問へ倒す。
       final fixed = FallbackQuestions.styled(

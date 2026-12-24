@@ -54,9 +54,9 @@ enum DigStyle { friend, boss }
 extension DigStyleX on DigStyle {
   /// 永続化用の文字列（`dig_style_v1` に保存する値）。
   String get storageValue => switch (this) {
-        DigStyle.friend => 'friend',
-        DigStyle.boss => 'boss',
-      };
+    DigStyle.friend => 'friend',
+    DigStyle.boss => 'boss',
+  };
 
   /// 保存文字列から復元する。未知の値・未保存は既定の friend。
   static DigStyle fromStorage(String? value) =>
@@ -64,17 +64,15 @@ extension DigStyleX on DigStyle {
 
   /// UI表示名。
   String get label => switch (this) {
-        DigStyle.friend => '友達モード',
-        DigStyle.boss => '上司モード',
-      };
+    DigStyle.friend => '友達モード',
+    DigStyle.boss => '上司モード',
+  };
 
-  /// プロンプトへ差し込むペルソナ1文（指示書の文案どおり）。
+  /// プロンプトへ差し込むペルソナ1文。
   String get personaPrompt => switch (this) {
-        DigStyle.friend =>
-          '友達として並走するインタビュアー。相手の発想を広げ、肯定しながら次の一歩を一緒に考える。否定から入らない。',
-        DigStyle.boss =>
-          '上司として的確に指摘するレビュアー。甘い前提・曖昧な対象・根拠のない楽観を具体的に突く。ただし人格否定はせず、指摘には必ず改善の方向を添える。',
-      };
+    DigStyle.friend => '友達として並走するインタビュアー。相手の発想を肯定しながら、「なぜそう感じたのか」というまだ言葉になっていない本音を一緒に引き出し、次の一歩を考える。否定から入らない。',
+    DigStyle.boss => '上司として的確に指摘するレビュアー。甘い前提・曖昧な対象・根拠のない楽観を具体的に突き、言葉にできていない本当の課題をはっきりさせる。人格否定はせず、必ず改善の方向を添える。',
+  };
 }
 
 /// 視点掘りの視点（v0.2 項目2）。セッション単位で保持する。
@@ -83,49 +81,47 @@ enum DigViewpoint { none, money, tech, user }
 extension DigViewpointX on DigViewpoint {
   /// 永続化用の文字列。
   String get storageValue => switch (this) {
-        DigViewpoint.none => 'none',
-        DigViewpoint.money => 'money',
-        DigViewpoint.tech => 'tech',
-        DigViewpoint.user => 'user',
-      };
+    DigViewpoint.none => 'none',
+    DigViewpoint.money => 'money',
+    DigViewpoint.tech => 'tech',
+    DigViewpoint.user => 'user',
+  };
 
   /// 保存文字列から復元する。未知の値・未保存は none。
   static DigViewpoint fromStorage(String? value) => switch (value) {
-        'money' => DigViewpoint.money,
-        'tech' => DigViewpoint.tech,
-        'user' => DigViewpoint.user,
-        _ => DigViewpoint.none,
-      };
+    'money' => DigViewpoint.money,
+    'tech' => DigViewpoint.tech,
+    'user' => DigViewpoint.user,
+    _ => DigViewpoint.none,
+  };
 
   /// チップ表示名。
   String get label => switch (this) {
-        DigViewpoint.none => '通常',
-        DigViewpoint.money => 'お金',
-        DigViewpoint.tech => '技術',
-        DigViewpoint.user => '使う人',
-      };
+    DigViewpoint.none => '通常',
+    DigViewpoint.money => 'お金',
+    DigViewpoint.tech => '技術',
+    DigViewpoint.user => '使う人',
+  };
 
   /// プロンプトへ追加する1文（none のときは null＝追加しない）。
   String? get promptLine => switch (this) {
-        DigViewpoint.none => null,
-        DigViewpoint.money => '特にお金の視点（誰が・いくら・どう払うか／続けられるか）から掘る',
-        DigViewpoint.tech => '特に技術の視点（作れるか・何が難しいか・既存技術で足りるか）から掘る',
-        DigViewpoint.user => '特に使う人の視点（誰の・どんな場面の・何が嬉しいか）から掘る',
-      };
+    DigViewpoint.none => null,
+    DigViewpoint.money => '特にお金の視点（誰が・どんな価値にならお金を払うか／無理なく続けられる仕組みか）から掘る',
+    DigViewpoint.tech => '特に技術の視点（今ある技術で作れるか・どこが一番難しいか・どう小さく試すか）から掘る',
+    DigViewpoint.user => '特に使う人の視点（どんな人が・どんな場面で・なぜそれを開きたくなるか）から掘る',
+  };
 }
 
 extension DigModeKindX on DigModeKind {
   /// バッジに出す1行。
   String get label => switch (this) {
-        DigModeKind.onDevice => 'オンデバイスで深掘り中',
-        DigModeKind.ai => 'AIで深掘り中',
-        DigModeKind.templateNoKey => '定型モード（キー未設定）',
-        DigModeKind.templateFailed => '定型モード（AIにつながらなかった）',
-      };
+    DigModeKind.onDevice => 'オンデバイスで深掘り中',
+    DigModeKind.ai => 'AIで深掘り中',
+    DigModeKind.templateNoKey => '定型モード（キー未設定）',
+    DigModeKind.templateFailed => '定型モード（AIにつながらなかった）',
+  };
 
-  bool get isAi =>
-      this == DigModeKind.ai ||
-      this == DigModeKind.onDevice;
+  bool get isAi => this == DigModeKind.ai || this == DigModeKind.onDevice;
 }
 
 /// 定型モードにフォールバックした理由（R-04）。
@@ -135,26 +131,14 @@ enum FallbackReason {
     'この端末のAIは、まだ準備できていません。設定から準備できます。質問はこのまま進められます。',
     suggestsSettings: true,
   ),
-  noRemoteKey(
-    'このアプリの質問で進められます。',
-    suggestsSettings: false,
-  ),
+  noRemoteKey('このアプリの質問で進められます。', suggestsSettings: false),
   remoteConsentOff(
     'クラウドへの送信はオフです。質問はこのまま進められます。使うときは設定からオンにできます。',
     suggestsSettings: true,
   ),
-  remoteFailed(
-    'AIにつながらなかったので、このアプリの質問で進めています。',
-    suggestsSettings: false,
-  ),
-  onDeviceUnavailable(
-    'このアプリの質問で進められます。',
-    suggestsSettings: false,
-  ),
-  manualTemplate(
-    'このアプリの質問で進めています。',
-    suggestsSettings: false,
-  );
+  remoteFailed('AIにつながらなかったので、このアプリの質問で進めています。', suggestsSettings: false),
+  onDeviceUnavailable('このアプリの質問で進められます。', suggestsSettings: false),
+  manualTemplate('このアプリの質問で進めています。', suggestsSettings: false);
 
   const FallbackReason(this.message, {required this.suggestsSettings});
   final String message;
