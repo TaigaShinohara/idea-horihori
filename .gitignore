@@ -1,6 +1,9 @@
 .dart_tool/
 .packages
+.flutter-plugins
+.flutter-plugins-dependencies
 build/
+test/failures/
 *.iml
 .idea/
 android/.gradle/
