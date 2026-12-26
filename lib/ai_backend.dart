@@ -264,7 +264,7 @@ class GeminiBackend extends _GuidedRemoteBackend {
     this._client,
     this.consentChanges,
     this.maySend,
-    this.timeout = const Duration(seconds: 12),
+    this.timeout = const Duration(seconds: 25),
   }) : model = AppConfig.geminiModel(model);
 
   @override
@@ -399,7 +399,7 @@ class GeminiBackend extends _GuidedRemoteBackend {
         ],
         'generationConfig': {
           'temperature': 0.5,
-          'maxOutputTokens': 2048,
+          'maxOutputTokens': 4096,
           'responseMimeType': 'application/json',
           'responseJsonSchema': schema,
         },

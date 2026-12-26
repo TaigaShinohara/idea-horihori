@@ -47,24 +47,32 @@ String buildPlanDocument(Idea idea, {PlanMemo? memo}) {
 
   if (reviewed) {
     buf.writeln('## 決めたこと');
+    var wroteSection = false;
     for (final (label, value) in [
-      ('何を作る', memo.what),
-      ('誰に', memo.who),
-      ('なぜ', memo.why),
-      ('どうやって', memo.how),
+      ('何を作る（企画の概要）', memo.what),
+      ('なぜ（背景と解きたい困りごと）', memo.why),
+      ('誰に（使う人と場面）', memo.who),
+      ('どうやって（解決の仕組みと工夫）', memo.how),
+      ('主な機能と使い方', memo.features),
+      ('こだわりとやらないこと', memo.scope),
     ]) {
-      if (value.isNotEmpty) buf.writeln('- $label: $value');
-    }
-    if (!memo.hasConfirmedDetails) buf.writeln('（確認中）');
-    if (memo.openQuestions!.isNotEmpty) {
+      final text = value.trim();
+      if (text.isEmpty) continue;
       buf.writeln();
-      buf.writeln('## 未確認のこと');
-      buf.writeln(memo.openQuestions);
+      buf.writeln('### $label');
+      buf.writeln(text);
+      wroteSection = true;
     }
-    if (memo.nextStep.isNotEmpty) {
+    if (!wroteSection) buf.writeln('（確認中）');
+    if (memo.nextStep.trim().isNotEmpty) {
       buf.writeln();
       buf.writeln('## 次に試すこと');
-      buf.writeln(memo.nextStep);
+      buf.writeln(memo.nextStep.trim());
+    }
+    if (memo.openQuestions!.trim().isNotEmpty) {
+      buf.writeln();
+      buf.writeln('## 未確認のこと');
+      buf.writeln(memo.openQuestions!.trim());
     }
   } else {
     buf.writeln('## 企画メモ');
@@ -72,6 +80,12 @@ String buildPlanDocument(Idea idea, {PlanMemo? memo}) {
     buf.writeln('- 誰に: ${memo.who}');
     buf.writeln('- なぜ: ${memo.why}');
     buf.writeln('- どうやって: ${memo.how}');
+    if (memo.features.trim().isNotEmpty) {
+      buf.writeln('- 主な機能と使い方: ${memo.features.trim()}');
+    }
+    if (memo.scope.trim().isNotEmpty) {
+      buf.writeln('- こだわりとやらないこと: ${memo.scope.trim()}');
+    }
     buf.writeln('- 次の一歩: ${memo.nextStep}');
   }
 

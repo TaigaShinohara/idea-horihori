@@ -235,6 +235,12 @@ class PlanMemo {
   /// 作る。旧メモには無いので既定は空文字（表示側でコンセプト等に倒す）。
   final String catchCopy;
 
+  /// 主な機能と使い方（使うときの体験の流れと中心機能）。旧データは空文字。
+  final String features;
+
+  /// こだわりとやらないこと（守りたい体験の約束ごと・最初の版では入れない機能）。旧データは空文字。
+  final String scope;
+
   /// 企画の体力測定（v0.2 項目4）: 作りやすさ／ワクワク度（各1〜3）。
   /// 旧メモには無いので nullable。null のときは表示自体を出さない。
   final int? ease;
@@ -259,6 +265,8 @@ class PlanMemo {
     this.input,
     this.openQuestions,
     this.catchCopy = '',
+    this.features = '',
+    this.scope = '',
   });
 
   PlanMemo copyWith({
@@ -271,6 +279,8 @@ class PlanMemo {
     String? nextStep,
     String? openQuestions,
     String? catchCopy,
+    String? features,
+    String? scope,
     DateTime? createdAt,
     int? version,
     int? ease,
@@ -293,15 +303,19 @@ class PlanMemo {
     input: input ?? this.input,
     openQuestions: openQuestions ?? this.openQuestions,
     catchCopy: catchCopy ?? this.catchCopy,
+    features: features ?? this.features,
+    scope: scope ?? this.scope,
   );
 
-  /// 中身の入った欄の名前（何を作る／誰に／なぜ／どうやって／次の一歩の順）。
+  /// 中身の入った欄の名前（何を作る／誰に／なぜ／どうやって／主な機能と使い方／こだわりとやらないこと／次の一歩の順）。
   /// 「まだ掘れていない」などの穴埋め文と、既定の次の一歩は数えない。
   List<String> get filledFieldLabels => [
     if (_isFilled(what)) '何を作る',
     if (_isFilled(who)) '誰に',
     if (_isFilled(why)) 'なぜ',
     if (_isFilled(how)) 'どうやって',
+    if (_isFilled(features)) '主な機能と使い方',
+    if (_isFilled(scope)) 'こだわりとやらないこと',
     if (_isFilled(nextStep)) '次の一歩',
   ];
 
@@ -310,8 +324,14 @@ class PlanMemo {
     return text.isNotEmpty && text != '（まだ掘れていない）' && text != '続きを深掘りする';
   }
 
-  bool get hasConfirmedDetails =>
-      [what, who, why, how].any((field) => field.trim().isNotEmpty);
+  bool get hasConfirmedDetails => [
+    what,
+    who,
+    why,
+    how,
+    features,
+    scope,
+  ].any((field) => field.trim().isNotEmpty);
 
   bool get hasReviewContent =>
       hasConfirmedDetails ||
@@ -341,6 +361,8 @@ class PlanMemo {
     if (input != null) 'input': input!.toJson(),
     if (openQuestions != null) 'openQuestions': openQuestions,
     if (catchCopy.isNotEmpty) 'catchCopy': catchCopy,
+    if (features.isNotEmpty) 'features': features,
+    if (scope.isNotEmpty) 'scope': scope,
   };
   factory PlanMemo.fromJson(Map<String, dynamic> j) => PlanMemo(
     what: j['what'] as String? ?? '',
@@ -362,6 +384,8 @@ class PlanMemo {
         ? j['openQuestions'] as String
         : null,
     catchCopy: j['catchCopy'] as String? ?? '',
+    features: j['features'] as String? ?? '',
+    scope: j['scope'] as String? ?? '',
   );
 
   /// 壊れた企画メモ1件だけを飛ばす。
@@ -443,6 +467,9 @@ int _memoTypeErrors(Object? raw) => _typeErrors(raw, {
   'excitement': _isNum,
   'source': _isString,
   'openQuestions': _isString,
+  'catchCopy': _isString,
+  'features': _isString,
+  'scope': _isString,
   'input': (value) => MemoInput.fromJson(value) != null,
 });
 

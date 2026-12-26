@@ -755,84 +755,160 @@ class _ConceptView extends StatelessWidget {
   }
 }
 
-/// メモの中身（型の5欄）。最新メモ・旧メモ共通。
+/// メモの中身（企画書の各章）。最新メモ・旧メモ共通。
 class _MemoBody extends StatelessWidget {
   final PlanMemo memo;
   const _MemoBody({required this.memo});
 
   @override
   Widget build(BuildContext context) {
-    final labelColor = Theme.of(context).colorScheme.onSurfaceVariant;
+    final theme = Theme.of(context);
+    final labelColor = theme.colorScheme.onSurfaceVariant;
+    final accent = accentTextColor(context);
     final openQuestions = memo.openQuestions;
+    final catchText = memo.catchCopy.trim();
     if (openQuestions != null) {
-      if (!memo.hasReviewContent) {
+      if (!memo.hasReviewContent && catchText.isEmpty) {
         return Text(
           'まだ整理中のメモです。「元メモと回答」に記録が残っています。',
           style: TextStyle(fontSize: 14, height: 1.6, color: labelColor),
         );
       }
       final decided = [
-        if (memo.what.isNotEmpty) ('何を作る', memo.what),
-        if (memo.who.isNotEmpty) ('誰に', memo.who),
-        if (memo.why.isNotEmpty) ('なぜ', memo.why),
-        if (memo.how.isNotEmpty) ('どうやって', memo.how),
+        if (memo.what.trim().isNotEmpty) ('何を作る', '企画の概要', memo.what.trim()),
+        if (memo.why.trim().isNotEmpty) ('なぜ', '背景と解きたい困りごと', memo.why.trim()),
+        if (memo.who.trim().isNotEmpty) ('誰に', '使う人と場面', memo.who.trim()),
+        if (memo.how.trim().isNotEmpty) ('どうやって', '解決の仕組みと工夫', memo.how.trim()),
+        if (memo.features.trim().isNotEmpty)
+          ('主な機能と使い方', '体験の流れ', memo.features.trim()),
+        if (memo.scope.trim().isNotEmpty)
+          ('こだわりとやらないこと', '最初の版の範囲', memo.scope.trim()),
       ];
       final hasOpen = openQuestions.trim().isNotEmpty;
       final hasNext = memo.nextStep.trim().isNotEmpty;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (decided.isNotEmpty)
+          if (catchText.isNotEmpty) ...[
+            Text(
+              'キャッチコピー',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1.1,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              catchText,
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                height: 1.5,
+                color: accent,
+              ),
+            ),
+            if (decided.isNotEmpty || hasNext || hasOpen)
+              const SizedBox(height: 16),
+          ],
+          for (var i = 0; i < decided.length; i++)
             Padding(
-              padding: EdgeInsets.only(bottom: hasOpen || hasNext ? 14 : 0),
+              padding: EdgeInsets.only(
+                bottom: (i < decided.length - 1 || hasNext || hasOpen) ? 16 : 0,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        decided[i].$1,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.8,
+                          color: accent,
+                        ),
+                      ),
+                      Text(
+                        decided[i].$2,
+                        style: TextStyle(fontSize: 12, color: labelColor),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
                   Text(
-                    '決めたこと',
+                    decided[i].$3,
                     style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: labelColor,
+                      fontSize: i == 0 && decided[i].$1 == '何を作る' ? 16 : 15,
+                      fontWeight: i == 0 && decided[i].$1 == '何を作る'
+                          ? FontWeight.w500
+                          : FontWeight.normal,
+                      height: 1.7,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  for (var i = 0; i < decided.length; i++)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        bottom: i == decided.length - 1 ? 0 : 8,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            decided[i].$1,
-                            style: TextStyle(fontSize: 12, color: labelColor),
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            decided[i].$2,
-                            style: const TextStyle(fontSize: 15, height: 1.6),
-                          ),
-                        ],
-                      ),
-                    ),
                 ],
               ),
             ),
-          if (hasOpen)
-            _row('未確認のこと', openQuestions, labelColor, last: !hasNext),
-          if (hasNext) _row('次に試すこと', memo.nextStep, labelColor, last: true),
+          if (hasNext)
+            Padding(
+              padding: EdgeInsets.only(bottom: hasOpen ? 16 : 0),
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: accentTonalFill(context),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '次に試すこと',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.0,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      memo.nextStep.trim(),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        height: 1.65,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (hasOpen) ...[
+            Divider(color: labelColor.withValues(alpha: 0.25)),
+            const SizedBox(height: 8),
+            _row('未確認のこと', openQuestions.trim(), labelColor, last: true),
+          ],
         ],
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (catchText.isNotEmpty) _row('キャッチコピー', catchText, accent),
         _row('何を作る', memo.what, labelColor),
         _row('誰に', memo.who, labelColor),
         _row('なぜ', memo.why, labelColor),
         _row('どうやって', memo.how, labelColor),
+        if (memo.features.trim().isNotEmpty)
+          _row('主な機能と使い方', memo.features.trim(), labelColor),
+        if (memo.scope.trim().isNotEmpty)
+          _row('こだわりとやらないこと', memo.scope.trim(), labelColor),
         _row('次の一歩', memo.nextStep, labelColor, last: true),
       ],
     );
