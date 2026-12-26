@@ -125,12 +125,13 @@ class FlutterOnDeviceClient implements OnDeviceTextClient {
     Map<String, Object>? schema,
     bool bypassAvailabilityCheck = false,
     int maxRepairAttempts = 0,
+    int maxTokens = 512,
   }) async {
     final revision = _revision;
     // 専用のシステム指示はNano V3以降で使える。指示はテキストに含める。
     final useSchema = schema != null && _usesNativeSchemas;
     final config = GenerationConfig(
-      maxTokens: 512,
+      maxTokens: maxTokens,
       temperature: 0.3,
       responseFormat: useSchema ? ResponseFormat.json : ResponseFormat.text,
       schema: useSchema ? schema : null,
@@ -489,6 +490,7 @@ class OnDeviceBackend implements GuidedDigBackend {
     Map<String, Object> Function(int budget)? schema,
     Duration? timeout,
     int repairAttempts = 0,
+    int maxTokens = 512,
   }) async {
     final revision = ++_revision;
     _cancelClient();
@@ -507,6 +509,7 @@ class OnDeviceBackend implements GuidedDigBackend {
         schema,
         bypassAvailabilityCheck: lastStatus == OnDeviceStatus.checkFailed,
         repairAttempts: repairAttempts,
+        maxTokens: maxTokens,
       ).timeout(timeout ?? generateTimeout);
       if (lastStatus == OnDeviceStatus.checkFailed) {
         // 状態確認は失敗したが生成は通った。生成の成功が事実として
@@ -551,6 +554,7 @@ class OnDeviceBackend implements GuidedDigBackend {
     Map<String, Object> Function(int budget)? schema, {
     bool bypassAvailabilityCheck = false,
     int repairAttempts = 0,
+    int maxTokens = 512,
   }) async {
     var budget = Prompts.nanoBudget;
     var inputTooLong = false;
@@ -569,6 +573,7 @@ class OnDeviceBackend implements GuidedDigBackend {
                 schema: schema?.call(budget),
                 bypassAvailabilityCheck: bypassAvailabilityCheck,
                 maxRepairAttempts: repairAttempts,
+                maxTokens: maxTokens,
               )
             : await client.generate(input);
         _checkCurrent(revision);
@@ -718,10 +723,11 @@ class OnDeviceBackend implements GuidedDigBackend {
         note: note,
       ),
       schema: reviewDraft ? (_) => Prompts.reviewMemoSchema : null,
-      // 企画メモは長く、形式のずれも出やすい。時間を延ばし、
+      // 詳細な企画書は9欄で長いため出力トークン枠も広げ、
       // 構造化出力の修正の問い合わせを1回だけ許す。
       timeout: summarizeTimeout,
       repairAttempts: 1,
+      maxTokens: 1536,
     );
   }
 

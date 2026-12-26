@@ -49,6 +49,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
   late final _who = _createField('who', widget.memo.who);
   late final _why = _createField('why', widget.memo.why);
   late final _how = _createField('how', widget.memo.how);
+  late final _features = _createField('features', widget.memo.features);
+  late final _scope = _createField('scope', widget.memo.scope);
   late final _openQuestions = _createField(
     'open',
     widget.memo.openQuestions ?? '',
@@ -81,6 +83,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       _who,
       _why,
       _how,
+      _features,
+      _scope,
       _openQuestions,
       _nextStep,
     ]) {
@@ -98,6 +102,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
         who: _who.controller.text,
         why: _why.controller.text,
         how: _how.controller.text,
+        features: _features.controller.text,
+        scope: _scope.controller.text,
         openQuestions: _openQuestions.controller.text,
         nextStep: _nextStep.controller.text,
       ),
@@ -177,8 +183,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     );
   }
 
-  Widget _sectionHeading(String label, {Color? color}) {
-    return Text(
+  Widget _sectionHeading(String label, {String? subtitle, Color? color}) {
+    final heading = Text(
       label,
       style: TextStyle(
         fontSize: 13,
@@ -187,17 +193,30 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
         color: color ?? accentTextColor(context),
       ),
     );
+    if (subtitle == null || subtitle.isEmpty) return heading;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        heading,
+        Text(subtitle, style: TextStyle(fontSize: 12, color: muted)),
+      ],
+    );
   }
 
-  /// 見出し＋本文のセクション（誰に／なぜ／どうやって／未確認のこと）。
+  /// 見出し＋本文のセクション（なぜ／誰に／どうやって／主な機能と使い方／こだわりとやらないこと／未確認のこと）。
   Widget _section({
     required String keyName,
     required _ReviewField field,
     required String label,
     required String emptyText,
+    String? subtitle,
+    String? hintText,
     bool mutedBody = false,
   }) {
-    if (_editing == keyName) return _input(label, field);
+    if (_editing == keyName) return _input(label, field, hintText: hintText);
     final theme = Theme.of(context);
     final text = field.controller.text.trim();
     if (text.isEmpty) {
@@ -215,9 +234,10 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
         children: [
           _sectionHeading(
             label,
+            subtitle: subtitle,
             color: mutedBody ? theme.colorScheme.onSurfaceVariant : null,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
             text,
             style: TextStyle(fontSize: 16, height: 1.75, color: bodyColor),
@@ -335,10 +355,10 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     );
   }
 
-  /// 「何を作る」は見出しなしのリード文。
+  /// 「何を作る」は企画の概要としてリード位置に置く。
   Widget _lead() {
     if (_editing == 'what') {
-      return _input('何を作る', _what, hintText: '例：1行メモから企画を育てるアプリ');
+      return _input('何を作る', _what, hintText: '例：1行メモからAIとの対話で詳細な企画書に育てるアプリ');
     }
     final text = _what.controller.text.trim();
     if (text.isEmpty) {
@@ -348,13 +368,20 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       keyName: 'what',
       field: _what,
       label: '何を作る',
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w500,
-          height: 1.7,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeading('何を作る', subtitle: '企画の概要'),
+          const SizedBox(height: 6),
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w500,
+              height: 1.72,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -463,24 +490,48 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                 _lead(),
                 const SizedBox(height: 22),
                 _section(
-                  keyName: 'who',
-                  field: _who,
-                  label: '誰に',
-                  emptyText: '誰に（空欄）',
-                ),
-                const SizedBox(height: 18),
-                _section(
                   keyName: 'why',
                   field: _why,
                   label: 'なぜ',
+                  subtitle: '背景と解きたい困りごと',
                   emptyText: 'なぜ（空欄）',
+                  hintText: '思いついたきっかけや不便さと、解消したあとの理想の状態',
+                ),
+                const SizedBox(height: 18),
+                _section(
+                  keyName: 'who',
+                  field: _who,
+                  label: '誰に',
+                  subtitle: '使う人と場面',
+                  emptyText: '誰に（空欄）',
+                  hintText: 'どんな人が、いつ・どこで・どんな気持ちのときに使うか',
                 ),
                 const SizedBox(height: 18),
                 _section(
                   keyName: 'how',
                   field: _how,
                   label: 'どうやって',
+                  subtitle: '解決の仕組みと工夫',
                   emptyText: 'どうやって（空欄）',
+                  hintText: '困りごとを無理なく解く仕組みと、続けやすくする工夫',
+                ),
+                const SizedBox(height: 18),
+                _section(
+                  keyName: 'features',
+                  field: _features,
+                  label: '主な機能と使い方',
+                  subtitle: '体験の流れ',
+                  emptyText: '主な機能と使い方を足す',
+                  hintText: '・アプリを開いてから目的を果たすまでの流れと中心機能',
+                ),
+                const SizedBox(height: 18),
+                _section(
+                  keyName: 'scope',
+                  field: _scope,
+                  label: 'こだわりとやらないこと',
+                  subtitle: '最初の版の範囲',
+                  emptyText: 'こだわりとやらないことを足す',
+                  hintText: '守りたい使い心地と、最初の版ではあえて入れない機能',
                 ),
                 const SizedBox(height: 22),
                 _nextStepCard(),
