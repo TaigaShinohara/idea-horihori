@@ -746,6 +746,7 @@ class IdeaStore extends ChangeNotifier {
       features: edited.features.trim(),
       scope: edited.scope.trim(),
       suggested: edited.suggested,
+      reworded: edited.reworded,
       createdAt: _now(),
       version: idea.memos.length + 1,
     );

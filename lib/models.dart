@@ -256,6 +256,10 @@ class PlanMemo {
   /// 本人が直した欄は外れる。旧データは区別が残っていないので null。
   final Set<String>? suggested;
 
+  /// 本人の回答をもとにしているが、AIの言い回しが混ざった欄のキー。
+  /// 本人の言葉そのままの欄と、本人が直した欄は含めない。
+  final Set<String> reworded;
+
   static const suggestableFields = {
     'catch',
     'what',
@@ -268,6 +272,13 @@ class PlanMemo {
   };
 
   bool isSuggested(String field) => suggested?.contains(field) ?? false;
+
+  /// 本人の言葉そのままではない欄に添える目印。そのままの欄は null。
+  String? originTag(String field) => isSuggested(field)
+      ? suggestionLabel
+      : reworded.contains(field)
+      ? 'AIが整えた文'
+      : null;
 
   /// AIがまとめた旧メモで、どこを補ったかの記録がないもの。
   bool get suggestionsUnknown =>
@@ -316,6 +327,7 @@ class PlanMemo {
     this.features = '',
     this.scope = '',
     this.suggested,
+    this.reworded = const {},
   });
 
   PlanMemo copyWith({
@@ -331,6 +343,7 @@ class PlanMemo {
     String? features,
     String? scope,
     Set<String>? suggested,
+    Set<String>? reworded,
     DateTime? createdAt,
     int? version,
     int? ease,
@@ -356,6 +369,7 @@ class PlanMemo {
     features: features ?? this.features,
     scope: scope ?? this.scope,
     suggested: suggested ?? this.suggested,
+    reworded: reworded ?? this.reworded,
   );
 
   /// 題名を写しただけの欄は、決めたこととして数えない。
@@ -422,6 +436,7 @@ class PlanMemo {
     if (features.isNotEmpty) 'features': features,
     if (scope.isNotEmpty) 'scope': scope,
     if (suggested != null) 'suggested': suggested!.toList(),
+    if (reworded.isNotEmpty) 'reworded': reworded.toList(),
   };
   factory PlanMemo.fromJson(Map<String, dynamic> j) => PlanMemo(
     what: j['what'] as String? ?? '',
@@ -445,14 +460,16 @@ class PlanMemo {
     catchCopy: j['catchCopy'] as String? ?? '',
     features: j['features'] as String? ?? '',
     scope: j['scope'] as String? ?? '',
-    suggested: switch (j['suggested']) {
-      final List<dynamic> keys => {
-        for (final key in keys.whereType<String>())
-          if (suggestableFields.contains(key)) key,
-      },
-      _ => null,
-    },
+    suggested: _fieldKeys(j['suggested']),
+    reworded: _fieldKeys(j['reworded']) ?? const {},
   );
+
+  static Set<String>? _fieldKeys(Object? raw) => raw is List
+      ? {
+          for (final key in raw.whereType<String>())
+            if (suggestableFields.contains(key)) key,
+        }
+      : null;
 
   /// 壊れた企画メモ1件だけを飛ばす。
   static PlanMemo? tryDecode(Object? raw) {
@@ -526,6 +543,9 @@ int _answerTypeErrors(Object? raw) => _typeErrors(raw, {
   'undecided': _isBool,
 });
 
+bool _isStringList(Object? value) =>
+    value is List && value.every((e) => e is String);
+
 int _memoTypeErrors(Object? raw) => _typeErrors(raw, {
   'createdAt': _isDate,
   'ease': _isNum,
@@ -536,7 +556,8 @@ int _memoTypeErrors(Object? raw) => _typeErrors(raw, {
   'catchCopy': _isString,
   'features': _isString,
   'scope': _isString,
-  'suggested': (value) => value is List && value.every((e) => e is String),
+  'suggested': _isStringList,
+  'reworded': _isStringList,
   'input': (value) => MemoInput.fromJson(value) != null,
 });
 

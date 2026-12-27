@@ -211,6 +211,7 @@ void main() {
     expect(memo.features, '表紙の写真に一言そえる');
     expect(memo.scope, '点数はつけない');
     expect(memo.suggested, {'catch', 'what', 'who', 'nextStep'});
+    expect(memo.reworded, {'why'});
   });
 
   test('指示文と企画書は、本人の言葉・決めたこと・AIの提案を分ける', () {
@@ -353,5 +354,64 @@ void main() {
       'でも感想が残らないのが悔しい',
     );
     expect(FallbackQuestions.quoteOf('あ' * 80).runes.length, 45);
+  });
+
+  test('本人の回答をもとにした欄でも、言い回しが混ざれば「AIが整えた文」と示す', () {
+    const history = [
+      QaEntry(questionId: 'origin', question: 'きっかけは？', answer: _origin),
+      QaEntry(questionId: 'motive', question: '理由は？', answer: _motive),
+    ];
+    PlanMemo parse(String why, {PlanMemo? latest}) => Prompts.parseMemo(
+      jsonEncode({
+        ..._aiMemo,
+        'why': why,
+        'basis': ['why=$_motive'],
+      }),
+      version: 1,
+      reviewDraft: true,
+      title: _title,
+      history: history,
+      latestMemo: latest,
+    )!.copyWith(source: AnswerSource.remote);
+
+    // 句読点だけの違いは、本人の言葉のまま。
+    expect(parse('$_origin。$_motive。').originTag('why'), isNull);
+
+    // 一文でも足されていれば印が付き、書き出しと保存にも残る。
+    final mixed = parse('$_motive。読書を習慣にして人生を豊かにしたい。');
+    expect(mixed.originTag('why'), 'AIが整えた文');
+    expect(mixed.originTag('how'), 'AIの提案');
+    expect(PlanMemo.fromJson(mixed.toJson()).reworded, {'why'});
+    final idea = Idea(
+      id: 'i',
+      title: _title,
+      createdAt: DateTime(2026),
+      memos: [mixed],
+    );
+    expect(buildPlanDocument(idea), contains('（AIが整えた文）'));
+    expect(buildDevBrief(idea), contains('回答と食い違うときは、回答を優先'));
+
+    // 次の版で同じ文が返っても、本人の言葉には変わらない。
+    expect(parse(mixed.why, latest: mixed).originTag('why'), 'AIが整えた文');
+  });
+
+  test('AIが引用を返さない、または本人が言っていない引用なら、すべて提案になる', () {
+    for (final basis in [
+      null,
+      'why',
+      ['why=読書を習慣にしたい', 'how', 3],
+    ]) {
+      final memo = Prompts.parseMemo(
+        jsonEncode({..._aiMemo, 'basis': basis}),
+        version: 1,
+        reviewDraft: true,
+        title: _title,
+        history: const [
+          QaEntry(questionId: 'origin', question: 'きっかけは？', answer: _origin),
+        ],
+      )!;
+      expect(memo.isSuggested('why'), isTrue);
+      expect(memo.reworded, isEmpty);
+    }
   });
 }

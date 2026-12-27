@@ -95,6 +95,36 @@ class Prompts {
 
   static String _basisText(String text) => text.replaceAll(_basisIgnored, '');
 
+  /// 回答にもとづく欄のうち、本人の言葉そのままではないものを返す。
+  /// 一文でも本人が言っていない言い回しがあれば、AIが整えた文として扱う。
+  static Set<String> _rewordedFields(
+    PlanMemo memo,
+    Set<String> suggested, {
+    required List<QaEntry> history,
+    required String note,
+    required String title,
+    PlanMemo? latestMemo,
+  }) {
+    final words = [
+      for (final entry in history) _basisText(entry.substantiveAnswer),
+      _basisText(note),
+      _basisText(title),
+      if (latestMemo?.suggested != null)
+        for (final field in PlanMemo.suggestableFields)
+          if (latestMemo!.originTag(field) == null)
+            _basisText(latestMemo.fieldText(field)),
+    ];
+    bool verbatim(String text) => text
+        .split(RegExp(r'[。！？!?\n]'))
+        .map((s) => _basisText(s.replaceFirst(RegExp(r'^\s*[・\-]'), '')))
+        .every((s) => words.any((own) => own.contains(s)));
+    return {
+      for (final field in PlanMemo.suggestableFields)
+        if (!suggested.contains(field) && !verbatim(memo.fieldText(field)))
+          field,
+    };
+  }
+
   /// AIが示した引用を本人の言葉と突き合わせ、裏づけのない欄を返す。
   /// 引用がない・写し間違い・短すぎるものは、本人の言葉とは扱わない。
   static Set<String> _unsupportedFields(
@@ -1001,7 +1031,18 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
         ).build(version: version, now: draft.createdAt).nextStep;
       }
       if (step.isEmpty) step = '続きを深掘りする';
-      return draft.copyWith(nextStep: step, suggested: suggested);
+      return draft.copyWith(
+        nextStep: step,
+        suggested: suggested,
+        reworded: _rewordedFields(
+          draft,
+          suggested,
+          history: history,
+          note: note,
+          title: title,
+          latestMemo: latestMemo,
+        ),
+      );
     }
     final values = <String>[];
     for (final key in _memoFields) {

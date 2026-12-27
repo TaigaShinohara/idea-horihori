@@ -787,7 +787,7 @@ class _MemoBody extends StatelessWidget {
           ('scope', 'こだわりとやらないこと', '最初の版の範囲'),
         ])
           if (memo.fieldText(field).trim() case final text when text.isNotEmpty)
-            (label, subtitle, text, memo.isSuggested(field)),
+            (label, subtitle, text, memo.originTag(field)),
       ];
       final hasOpen = openQuestions.trim().isNotEmpty;
       final hasNext = memo.nextStep.trim().isNotEmpty;
@@ -808,8 +808,8 @@ class _MemoBody extends StatelessWidget {
                     color: accent,
                   ),
                 ),
-                if (memo.isSuggested('catch'))
-                  SuggestionTag(label: memo.suggestionLabel),
+                if (memo.originTag('catch') case final tag?)
+                  SuggestionTag(label: tag),
               ],
             ),
             const SizedBox(height: 4),
@@ -847,8 +847,8 @@ class _MemoBody extends StatelessWidget {
                           color: accent,
                         ),
                       ),
-                      if (decided[i].$4)
-                        SuggestionTag(label: memo.suggestionLabel)
+                      if (decided[i].$4 case final tag?)
+                        SuggestionTag(label: tag)
                       else
                         Text(
                           decided[i].$2,
@@ -864,7 +864,9 @@ class _MemoBody extends StatelessWidget {
                       fontWeight: i == 0 && decided[i].$1 == '何を作る'
                           ? FontWeight.w500
                           : FontWeight.normal,
-                      color: decided[i].$4 ? labelColor : null,
+                      color: decided[i].$4 == memo.suggestionLabel
+                          ? labelColor
+                          : null,
                       height: 1.7,
                     ),
                   ),
@@ -897,8 +899,8 @@ class _MemoBody extends StatelessWidget {
                             color: accent,
                           ),
                         ),
-                        if (memo.isSuggested('nextStep'))
-                          SuggestionTag(label: memo.suggestionLabel),
+                        if (memo.originTag('nextStep') case final tag?)
+                          SuggestionTag(label: tag),
                       ],
                     ),
                     const SizedBox(height: 4),

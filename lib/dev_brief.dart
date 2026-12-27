@@ -91,6 +91,9 @@ String buildDevBrief(Idea idea, {PlanMemo? memo}) {
       ((memo.suggested?.isNotEmpty ?? false) || memo.suggestionsUnknown)) {
     buf.writeln('提案は本人が決めたことではありません。採用する前に、使うかどうかを本人に確かめてください。');
   }
+  if (memo != null && memo.reworded.isNotEmpty) {
+    buf.writeln('「AIが整えた文」は、本人の回答をもとにAIが書いた文です。回答と食い違うときは、回答を優先してください。');
+  }
   if (reviewed) {
     if (memo!.what.trim().isEmpty && memo.features.trim().isEmpty) {
       buf.write('元メモと回答を読み、先に作るものと検証する仮説を本人に確認してください。');

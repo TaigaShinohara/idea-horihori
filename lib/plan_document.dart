@@ -117,7 +117,10 @@ void writeReviewedSections(StringBuffer buf, PlanMemo memo) {
       final text = memo.fieldText(field).trim();
       if (text.isEmpty) continue;
       buf.writeln();
-      buf.writeln('### $label');
+      final tag = memo.reworded.contains(field)
+          ? '（${memo.originTag(field)}）'
+          : '';
+      buf.writeln('### $label$tag');
       buf.writeln(text);
       wrote = true;
     }
@@ -142,7 +145,8 @@ void writeReviewedSections(StringBuffer buf, PlanMemo memo) {
   }
   if (next.isNotEmpty && !nextSuggested) {
     buf.writeln();
-    buf.writeln('## 次に試すこと');
+    final tag = memo.originTag('nextStep');
+    buf.writeln(tag == null ? '## 次に試すこと' : '## 次に試すこと（$tag）');
     buf.writeln(next);
   }
   if (proposals.isNotEmpty || (next.isNotEmpty && nextSuggested)) {

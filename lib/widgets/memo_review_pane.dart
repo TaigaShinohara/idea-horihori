@@ -110,12 +110,12 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       'scope': _scope.controller.text,
       'nextStep': _nextStep.controller.text,
     };
+    bool untouched(String field) => edited[field] == memo.fieldText(field);
     widget.onChanged(
       memo.copyWith(
-        // 本人が直した欄は、提案ではなく本人の言葉になる。
-        suggested: memo.suggested?.where((field) {
-          return edited[field] == memo.fieldText(field);
-        }).toSet(),
+        // 本人が直した欄は、AIの文ではなく本人の言葉になる。
+        suggested: memo.suggested?.where(untouched).toSet(),
+        reworded: memo.reworded.where(untouched).toSet(),
         catchCopy: _catch.controller.text,
         what: _what.controller.text,
         who: _who.controller.text,
@@ -182,7 +182,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     String label, {
     String? subtitle,
     Color? color,
-    bool suggested = false,
+    String? tag,
   }) {
     final heading = Text(
       label,
@@ -193,7 +193,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
         color: color ?? accentTextColor(context),
       ),
     );
-    if (!suggested && (subtitle == null || subtitle.isEmpty)) return heading;
+    if (tag == null && (subtitle == null || subtitle.isEmpty)) return heading;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Wrap(
       spacing: 8,
@@ -201,8 +201,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         heading,
-        if (suggested)
-          SuggestionTag(label: widget.memo.suggestionLabel)
+        if (tag != null)
+          SuggestionTag(label: tag)
         else
           Text(subtitle!, style: TextStyle(fontSize: 12, color: muted)),
       ],
@@ -237,7 +237,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
           _sectionHeading(
             label,
             subtitle: subtitle,
-            suggested: _suggested(keyName),
+            tag: widget.memo.originTag(keyName),
             color: mutedBody ? theme.colorScheme.onSurfaceVariant : null,
           ),
           const SizedBox(height: 6),
@@ -289,7 +289,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _sectionHeading('キャッチコピー', suggested: _suggested('catch')),
+                _sectionHeading('キャッチコピー', tag: widget.memo.originTag('catch')),
                 const SizedBox(height: 4),
                 Text(
                   catchText,
@@ -344,7 +344,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionHeading('キャッチコピー', suggested: _suggested('catch')),
+          _sectionHeading('キャッチコピー', tag: widget.memo.originTag('catch')),
           const SizedBox(height: 6),
           Semantics(
             header: true,
@@ -388,7 +388,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
           _sectionHeading(
             '何を作る',
             subtitle: '企画の概要',
-            suggested: _suggested('what'),
+            tag: widget.memo.originTag('what'),
           ),
           const SizedBox(height: 6),
           Text(
@@ -432,9 +432,10 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _suggested('nextStep')
-                    ? '次の一歩（${widget.memo.suggestionLabel}）'
-                    : '次の一歩',
+                switch (widget.memo.originTag('nextStep')) {
+                  final tag? => '次の一歩（$tag）',
+                  _ => '次の一歩',
+                },
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -568,8 +569,10 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     final editLastAnswer = widget.onEditLastAnswer;
     final intro = switch (widget.memo.source) {
       AnswerSource.local || null => '下書きを企画メモにまとめました。タップすると直せます。',
-      _ when widget.memo.suggested?.isNotEmpty ?? false =>
-        '「${widget.memo.suggestionLabel}」は、直すと自分の言葉になります。',
+      _
+          when (widget.memo.suggested?.isNotEmpty ?? false) ||
+              widget.memo.reworded.isNotEmpty =>
+        'AIが書いた欄は、直すと自分の言葉になります。',
       _ => 'AIがまとめた企画メモです。タップすると直せます。',
     };
     return Column(

@@ -532,6 +532,7 @@ class LocalMemoBuilder {
   /// 続きを掘ったら前より空になった、とならないようにする。
   static PlanMemo carryOver(PlanMemo memo, PlanMemo previous, String title) {
     final suggested = {...?memo.suggested};
+    final reworded = {...memo.reworded};
     String keep(String field, {bool unset = false}) {
       final current = memo.fieldText(field);
       final before = previous.fieldText(field);
@@ -545,6 +546,7 @@ class LocalMemoBuilder {
       if (previous.isSuggested(field) || previous.suggestionsUnknown) {
         suggested.add(field);
       }
+      if (previous.reworded.contains(field)) reworded.add(field);
       return before;
     }
 
@@ -558,6 +560,7 @@ class LocalMemoBuilder {
       scope: keep('scope'),
       nextStep: keep('nextStep', unset: memo.isSuggested('nextStep')),
       suggested: suggested,
+      reworded: reworded,
     );
   }
 

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import 'glass.dart';
 
-/// 本人が決めた欄と見分けるための目印（「AIの提案」）。
+/// 本人の言葉と見分けるための目印（「AIの提案」「AIが整えた文」）。
 class SuggestionTag extends StatelessWidget {
   final String label;
   const SuggestionTag({super.key, required this.label});
