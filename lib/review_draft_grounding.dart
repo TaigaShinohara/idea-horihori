@@ -87,6 +87,17 @@ class ReviewDraftGrounding {
   );
   static final _controlCharacter = RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]');
 
+  /// アプリが聞いた「きっかけ・体験・作りたい理由・使う人」。
+  /// 「続かない」「〜したい」「〜けど」も答えそのものなので、迷いの語だけを見る。
+  static const _personalQuestions = {'origin', 'why', 'motive', 'who'};
+  static final _undecidedPersonal = RegExp(
+    r'[？?]|(?:まだ|よく)(?:わか|分か)ら|未定|未確認|たぶん|おそらく|かもしれ|かも(?:$|[。！!])|検討中',
+  );
+
+  static bool _isPersonal(QaEntry answer) =>
+      _personalQuestions.contains(answer.questionId) &&
+      const {'why', 'who'}.contains(answer.axis);
+
   static bool _isKnownLocalChoice(QaEntry answer, String text) =>
       answer.source == AnswerSource.local &&
       (answer.choices?.contains(text) ?? false);
@@ -158,10 +169,11 @@ class ReviewDraftGrounding {
           text.contains('```')) {
         continue;
       }
-      final couldChangeMeaning =
-          _uncertain.hasMatch(text) ||
-          _negated.hasMatch(text) ||
-          _example.hasMatch(text);
+      final couldChangeMeaning = _isPersonal(answer)
+          ? _undecidedPersonal.hasMatch(text)
+          : _uncertain.hasMatch(text) ||
+                _negated.hasMatch(text) ||
+                _example.hasMatch(text);
       final isTrialAnswer =
           focus != null ||
           answer.questionId.startsWith('guided_2_') ||

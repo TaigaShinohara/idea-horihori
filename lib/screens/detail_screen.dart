@@ -12,6 +12,7 @@ import '../widgets/glass.dart';
 import '../widgets/soundprint.dart';
 import '../widgets/motion.dart';
 import '../widgets/memo_input_view.dart';
+import '../widgets/own_words.dart';
 import 'concept_screen.dart';
 import 'dev_brief_screen.dart';
 import 'dig_screen.dart';
@@ -285,6 +286,8 @@ class _DetailScreenState extends State<DetailScreen> {
       '企画メモ v${memo.version}',
       if (idea.conceptSet != null) 'コンセプトと柱',
       if (input != null && input.note.isNotEmpty) '元メモ',
+      if (idea.originWords.isNotEmpty || idea.motiveWords.isNotEmpty)
+        'きっかけと作りたい理由',
       if (answers.isNotEmpty) '深掘りの質問と回答（${answers.length}件）',
     ];
     final ok = await showDialog<bool>(
@@ -584,7 +587,7 @@ class _DetailScreenState extends State<DetailScreen> {
                             Icons.description_outlined,
                             size: 18,
                           ),
-                          label: const Text('作るときのメモ'),
+                          label: const Text('AIに渡す指示文'),
                         ),
                         TextButton.icon(
                           style: _quietActionStyle(context),
@@ -775,14 +778,16 @@ class _MemoBody extends StatelessWidget {
         );
       }
       final decided = [
-        if (memo.what.trim().isNotEmpty) ('何を作る', '企画の概要', memo.what.trim()),
-        if (memo.why.trim().isNotEmpty) ('なぜ', '背景と解きたい困りごと', memo.why.trim()),
-        if (memo.who.trim().isNotEmpty) ('誰に', '使う人と場面', memo.who.trim()),
-        if (memo.how.trim().isNotEmpty) ('どうやって', '解決の仕組みと工夫', memo.how.trim()),
-        if (memo.features.trim().isNotEmpty)
-          ('主な機能と使い方', '体験の流れ', memo.features.trim()),
-        if (memo.scope.trim().isNotEmpty)
-          ('こだわりとやらないこと', '最初の版の範囲', memo.scope.trim()),
+        for (final (field, label, subtitle) in const [
+          ('what', '何を作る', '企画の概要'),
+          ('why', 'なぜ', '背景と解きたい困りごと'),
+          ('who', '誰に', '使う人と場面'),
+          ('how', 'どうやって', '解決の仕組みと工夫'),
+          ('features', '主な機能と使い方', '体験の流れ'),
+          ('scope', 'こだわりとやらないこと', '最初の版の範囲'),
+        ])
+          if (memo.fieldText(field).trim() case final text when text.isNotEmpty)
+            (label, subtitle, text, memo.isSuggested(field)),
       ];
       final hasOpen = openQuestions.trim().isNotEmpty;
       final hasNext = memo.nextStep.trim().isNotEmpty;
@@ -790,14 +795,22 @@ class _MemoBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (catchText.isNotEmpty) ...[
-            Text(
-              'キャッチコピー',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.1,
-                color: accent,
-              ),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'キャッチコピー',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.1,
+                    color: accent,
+                  ),
+                ),
+                if (memo.isSuggested('catch'))
+                  SuggestionTag(label: memo.suggestionLabel),
+              ],
             ),
             const SizedBox(height: 4),
             Text(
@@ -834,10 +847,13 @@ class _MemoBody extends StatelessWidget {
                           color: accent,
                         ),
                       ),
-                      Text(
-                        decided[i].$2,
-                        style: TextStyle(fontSize: 12, color: labelColor),
-                      ),
+                      if (decided[i].$4)
+                        SuggestionTag(label: memo.suggestionLabel)
+                      else
+                        Text(
+                          decided[i].$2,
+                          style: TextStyle(fontSize: 12, color: labelColor),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -848,6 +864,7 @@ class _MemoBody extends StatelessWidget {
                       fontWeight: i == 0 && decided[i].$1 == '何を作る'
                           ? FontWeight.w500
                           : FontWeight.normal,
+                      color: decided[i].$4 ? labelColor : null,
                       height: 1.7,
                     ),
                   ),
@@ -867,14 +884,22 @@ class _MemoBody extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '次に試すこと',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.0,
-                        color: accent,
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '次に試すこと',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.0,
+                            color: accent,
+                          ),
+                        ),
+                        if (memo.isSuggested('nextStep'))
+                          SuggestionTag(label: memo.suggestionLabel),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -1011,6 +1036,11 @@ class _MemoView extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
+          OwnWords(
+            idea: idea,
+            memo: memo,
+            padding: const EdgeInsets.only(bottom: 18),
+          ),
           _MemoBody(memo: memo),
           if (memo.input case final input?) ...[
             const SizedBox(height: 8),
@@ -1141,7 +1171,7 @@ class _SessionHistoryTileState extends State<_SessionHistoryTile> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Q: ${a.question}',
+                            'Q: ${a.askedText}',
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -1248,7 +1278,7 @@ class _OldMemoTileState extends State<_OldMemoTile> {
                     MemoInputView(input: input, idea: widget.idea),
                     TextButton(
                       onPressed: widget.onOpenBrief,
-                      child: const Text('この版のメモ'),
+                      child: const Text('この版の指示文'),
                     ),
                   ],
                 ],

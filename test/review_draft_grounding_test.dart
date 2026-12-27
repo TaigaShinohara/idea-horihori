@@ -59,6 +59,7 @@ void main() {
             answer(local(f[3], note), AnswerSource.local),
             answer(local(f[4], note), AnswerSource.local),
             answer(local(f[5], note), AnswerSource.local),
+            answer(local(f[6], note), AnswerSource.local),
           ],
           version: 1,
           reviewDraft: true,
@@ -72,11 +73,12 @@ void main() {
           memo.how,
           memo.openQuestions ?? '',
         ].join('\n');
-        expect(text, contains(local(f[3], note).choices.first));
-        expect(text, contains(f[4].choices.first));
+        expect(text, contains(local(f[4], note).choices.first));
+        expect(text, contains(f[5].choices.first));
         expect(memo.who, isNotEmpty);
         expect(memo.why, contains(f[0].choices.first));
         expect(memo.why, contains(f[1].choices.first));
+        expect(memo.why, contains(f[2].choices.first));
         expect(memo.nextStep, isNotEmpty);
         if (note.isEmpty) {
           expect(memo.what, isNotEmpty);
@@ -321,6 +323,7 @@ void main() {
     );
     final memo = _groundedMemo([answer], selection: _emptySelection);
     expect(memo.nextStep, '');
+    // できないと答えた確認は勧めず、誰でもできる一歩だけを提案として置く。
     expect(
       LocalMemoBuilder.build(
         title: '返品期限',
@@ -328,7 +331,7 @@ void main() {
         version: 1,
         reviewDraft: true,
       ).nextStep,
-      '',
+      LocalMemoBuilder.suggestedStep,
     );
   });
 

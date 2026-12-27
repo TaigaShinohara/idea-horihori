@@ -213,9 +213,7 @@ class GrowthBar extends StatelessWidget {
     }
     return Semantics(
       container: true,
-      label: stage != null
-          ? growthSemanticsLabel(stage!, v)
-          : '成長度は${(v * 100).round()}パーセント',
+      label: stage == null ? null : growthSemanticsLabel(stage!),
       child: ExcludeSemantics(child: bar),
     );
   }

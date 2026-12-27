@@ -523,6 +523,20 @@ class _IdeaCard extends StatelessWidget {
                         const Icon(Icons.chevron_right, size: 18),
                       ],
                     ),
+                    // 題名の奥にある「なぜ」を、本人の言葉のまま添える。
+                    if (idea.originWords.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '「${idea.originWords}」',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     GrowthBar(value: idea.growthValue, stage: stage),
                     const SizedBox(height: 6),

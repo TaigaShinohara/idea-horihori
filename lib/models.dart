@@ -53,6 +53,14 @@ String stripRecommendedMark(String choice) {
       .trimRight();
 }
 
+/// 「本人の言葉」＋改行＋質問 の形を、引用と質問に分ける。引用がなければ空文字。
+(String, String) splitQuotedQuestion(String text) {
+  if (!text.startsWith('「')) return ('', text);
+  final end = text.indexOf('」\n');
+  if (end < 0) return ('', text);
+  return (text.substring(0, end + 1), text.substring(end + 2));
+}
+
 /// AI（またはフォールバック）が出す質問1つ。
 class DigQuestion {
   final String id;
@@ -126,6 +134,9 @@ class QaEntry {
     this.axis,
     this.undecided = false,
   });
+
+  /// 引用（「本人の言葉」の1行）を除いた質問文。
+  String get askedText => splitQuotedQuestion(question).$2;
 
   String get substantiveAnswer =>
       undecided || isDigAnswerFiller(answer) ? '' : answer.trim();
@@ -241,6 +252,43 @@ class PlanMemo {
   /// こだわりとやらないこと（守りたい体験の約束ごと・最初の版では入れない機能）。旧データは空文字。
   final String scope;
 
+  /// 本人の回答にもとづかず、AIや定型が補った欄のキー（[suggestableFields]）。
+  /// 本人が直した欄は外れる。旧データは区別が残っていないので null。
+  final Set<String>? suggested;
+
+  static const suggestableFields = {
+    'catch',
+    'what',
+    'who',
+    'why',
+    'how',
+    'features',
+    'scope',
+    'nextStep',
+  };
+
+  bool isSuggested(String field) => suggested?.contains(field) ?? false;
+
+  /// AIがまとめた旧メモで、どこを補ったかの記録がないもの。
+  bool get suggestionsUnknown =>
+      suggested == null && source != null && source != AnswerSource.local;
+
+  /// 補った欄に添える目印。
+  String get suggestionLabel =>
+      source == null || source == AnswerSource.local ? '提案' : 'AIの提案';
+
+  String fieldText(String field) => switch (field) {
+    'catch' => catchCopy,
+    'what' => what,
+    'who' => who,
+    'why' => why,
+    'how' => how,
+    'features' => features,
+    'scope' => scope,
+    'nextStep' => nextStep,
+    _ => '',
+  };
+
   /// 企画の体力測定（v0.2 項目4）: 作りやすさ／ワクワク度（各1〜3）。
   /// 旧メモには無いので nullable。null のときは表示自体を出さない。
   final int? ease;
@@ -267,6 +315,7 @@ class PlanMemo {
     this.catchCopy = '',
     this.features = '',
     this.scope = '',
+    this.suggested,
   });
 
   PlanMemo copyWith({
@@ -281,6 +330,7 @@ class PlanMemo {
     String? catchCopy,
     String? features,
     String? scope,
+    Set<String>? suggested,
     DateTime? createdAt,
     int? version,
     int? ease,
@@ -305,27 +355,35 @@ class PlanMemo {
     catchCopy: catchCopy ?? this.catchCopy,
     features: features ?? this.features,
     scope: scope ?? this.scope,
+    suggested: suggested ?? this.suggested,
   );
 
+  /// 題名を写しただけの欄は、決めたこととして数えない。
+  bool get _whatDecided =>
+      what.trim().isNotEmpty && what.trim() != input?.title.trim();
+
   /// 中身の入った欄の名前（何を作る／誰に／なぜ／どうやって／主な機能と使い方／こだわりとやらないこと／次の一歩の順）。
-  /// 「まだ掘れていない」などの穴埋め文と、既定の次の一歩は数えない。
+  /// 「まだ掘れていない」などの穴埋め文、既定の次の一歩、提案のままの欄は数えない。
   List<String> get filledFieldLabels => [
-    if (_isFilled(what)) '何を作る',
-    if (_isFilled(who)) '誰に',
-    if (_isFilled(why)) 'なぜ',
-    if (_isFilled(how)) 'どうやって',
-    if (_isFilled(features)) '主な機能と使い方',
-    if (_isFilled(scope)) 'こだわりとやらないこと',
-    if (_isFilled(nextStep)) '次の一歩',
+    if (_isFilled('what') && _whatDecided) '何を作る',
+    if (_isFilled('who')) '誰に',
+    if (_isFilled('why')) 'なぜ',
+    if (_isFilled('how')) 'どうやって',
+    if (_isFilled('features')) '主な機能と使い方',
+    if (_isFilled('scope')) 'こだわりとやらないこと',
+    if (_isFilled('nextStep')) '次の一歩',
   ];
 
-  static bool _isFilled(String value) {
-    final text = value.trim();
-    return text.isNotEmpty && text != '（まだ掘れていない）' && text != '続きを深掘りする';
+  bool _isFilled(String field) {
+    final text = fieldText(field).trim();
+    return !isSuggested(field) &&
+        text.isNotEmpty &&
+        text != '（まだ掘れていない）' &&
+        text != '続きを深掘りする';
   }
 
   bool get hasConfirmedDetails => [
-    what,
+    if (_whatDecided) what,
     who,
     why,
     how,
@@ -363,6 +421,7 @@ class PlanMemo {
     if (catchCopy.isNotEmpty) 'catchCopy': catchCopy,
     if (features.isNotEmpty) 'features': features,
     if (scope.isNotEmpty) 'scope': scope,
+    if (suggested != null) 'suggested': suggested!.toList(),
   };
   factory PlanMemo.fromJson(Map<String, dynamic> j) => PlanMemo(
     what: j['what'] as String? ?? '',
@@ -386,6 +445,13 @@ class PlanMemo {
     catchCopy: j['catchCopy'] as String? ?? '',
     features: j['features'] as String? ?? '',
     scope: j['scope'] as String? ?? '',
+    suggested: switch (j['suggested']) {
+      final List<dynamic> keys => {
+        for (final key in keys.whereType<String>())
+          if (suggestableFields.contains(key)) key,
+      },
+      _ => null,
+    },
   );
 
   /// 壊れた企画メモ1件だけを飛ばす。
@@ -470,6 +536,7 @@ int _memoTypeErrors(Object? raw) => _typeErrors(raw, {
   'catchCopy': _isString,
   'features': _isString,
   'scope': _isString,
+  'suggested': (value) => value is List && value.every((e) => e is String),
   'input': (value) => MemoInput.fromJson(value) != null,
 });
 
@@ -711,6 +778,24 @@ class Idea {
   }) : sessions = sessions ?? [],
        memos = memos ?? [];
 
+  /// 本人が最後に答えた、思いついたきっかけ。まだなければ空文字。
+  String get originWords => _latestAnswer('origin');
+
+  /// 本人が最後に答えた、自分で作りたい理由。まだなければ空文字。
+  String get motiveWords => _latestAnswer('motive');
+
+  String _latestAnswer(String questionId) {
+    for (final session in sessions.reversed) {
+      for (final answer in session.answers.reversed) {
+        if (answer.questionId == questionId &&
+            answer.substantiveAnswer.isNotEmpty) {
+          return answer.substantiveAnswer;
+        }
+      }
+    }
+    return '';
+  }
+
   int get totalAnswers => sessions.fold(0, (sum, s) => sum + s.answers.length);
 
   /// 未完了で再開できるセッション（最後のもの）。
@@ -903,9 +988,8 @@ DateTime ideaLastActivity(Idea idea) {
   return latest;
 }
 
-/// 読み上げ用の成長ラベル（K6）。段階名と成長度を言葉で返す。
-String growthSemanticsLabel(GrowthStage stage, double value) =>
-    '成長段階は${stage.label}、成長度は${(value.clamp(0.0, 1.0) * 100).round()}パーセント';
+/// 読み上げ用の成長ラベル（K6）。画面と同じく、数字では伝えない。
+String growthSemanticsLabel(GrowthStage stage) => '成長段階は${stage.label}';
 
 /// 成長バー用の値 0.0–1.0（純ロジック）。％表示はしない前提の内部値。
 ///

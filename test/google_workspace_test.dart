@@ -502,7 +502,7 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Googleドキュメントで開く'), findsNothing);
-      expect(find.text('作るときのメモ', skipOffstage: false), findsOneWidget);
+      expect(find.text('AIに渡す指示文', skipOffstage: false), findsOneWidget);
     });
 
     testWidgets('詳細: 送信が成功すると完了ダイアログが出る', (tester) async {

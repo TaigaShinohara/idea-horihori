@@ -223,11 +223,11 @@ void main() {
   });
 
   group('K6 成長ラベル', () {
-    test('Semantics ラベルに段階名と成長度が入る', () {
-      expect(growthSemanticsLabel(GrowthStage.seed, 0.12), contains('種'));
-      expect(growthSemanticsLabel(GrowthStage.seed, 0.12), contains('12パーセント'));
-      expect(growthSemanticsLabel(GrowthStage.fruit, 1.0), contains('実'));
-      expect(growthSemanticsLabel(GrowthStage.sprout, 0.5), contains('芽'));
+    test('Semantics ラベルに段階名が入り、数字は入らない', () {
+      expect(growthSemanticsLabel(GrowthStage.seed), contains('種'));
+      expect(growthSemanticsLabel(GrowthStage.seed), isNot(contains('パーセント')));
+      expect(growthSemanticsLabel(GrowthStage.fruit), contains('実'));
+      expect(growthSemanticsLabel(GrowthStage.sprout), contains('芽'));
     });
     test('段階ラベルが種／芽／実で定義されている', () {
       expect(GrowthStage.seed.label, '種');

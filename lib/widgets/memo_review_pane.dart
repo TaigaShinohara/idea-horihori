@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import 'glass.dart';
 import 'memo_input_view.dart';
+import 'own_words.dart';
 
 typedef _ReviewField = ({TextEditingController controller, FocusNode focus});
 
@@ -94,9 +95,27 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     super.dispose();
   }
 
+  /// 表示中の内容から、この欄がまだAIや定型の提案のままかを見る。
+  bool _suggested(String field) => widget.memo.isSuggested(field);
+
   void _emitChanges() {
+    final memo = widget.memo;
+    final edited = {
+      'catch': _catch.controller.text,
+      'what': _what.controller.text,
+      'who': _who.controller.text,
+      'why': _why.controller.text,
+      'how': _how.controller.text,
+      'features': _features.controller.text,
+      'scope': _scope.controller.text,
+      'nextStep': _nextStep.controller.text,
+    };
     widget.onChanged(
-      widget.memo.copyWith(
+      memo.copyWith(
+        // 本人が直した欄は、提案ではなく本人の言葉になる。
+        suggested: memo.suggested?.where((field) {
+          return edited[field] == memo.fieldText(field);
+        }).toSet(),
         catchCopy: _catch.controller.text,
         what: _what.controller.text,
         who: _who.controller.text,
@@ -159,31 +178,12 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     );
   }
 
-  /// 空欄セクション用の、静かな「書く」タイル。
-  Widget _emptyTile({
-    required String keyName,
-    required _ReviewField field,
-    required String text,
+  Widget _sectionHeading(
+    String label, {
+    String? subtitle,
+    Color? color,
+    bool suggested = false,
   }) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return _tappable(
-      keyName: keyName,
-      field: field,
-      label: text,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 14, height: 1.5, color: muted),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _sectionHeading(String label, {String? subtitle, Color? color}) {
     final heading = Text(
       label,
       style: TextStyle(
@@ -193,7 +193,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
         color: color ?? accentTextColor(context),
       ),
     );
-    if (subtitle == null || subtitle.isEmpty) return heading;
+    if (!suggested && (subtitle == null || subtitle.isEmpty)) return heading;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Wrap(
       spacing: 8,
@@ -201,7 +201,10 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         heading,
-        Text(subtitle, style: TextStyle(fontSize: 12, color: muted)),
+        if (suggested)
+          SuggestionTag(label: widget.memo.suggestionLabel)
+        else
+          Text(subtitle!, style: TextStyle(fontSize: 12, color: muted)),
       ],
     );
   }
@@ -211,7 +214,6 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     required String keyName,
     required _ReviewField field,
     required String label,
-    required String emptyText,
     String? subtitle,
     String? hintText,
     bool mutedBody = false,
@@ -220,9 +222,9 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     final theme = Theme.of(context);
     final text = field.controller.text.trim();
     if (text.isEmpty) {
-      return _emptyTile(keyName: keyName, field: field, text: emptyText);
+      return const SizedBox.shrink();
     }
-    final bodyColor = mutedBody
+    final bodyColor = mutedBody || _suggested(keyName)
         ? theme.colorScheme.onSurfaceVariant
         : theme.colorScheme.onSurface;
     return _tappable(
@@ -235,6 +237,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
           _sectionHeading(
             label,
             subtitle: subtitle,
+            suggested: _suggested(keyName),
             color: mutedBody ? theme.colorScheme.onSurfaceVariant : null,
           ),
           const SizedBox(height: 6),
@@ -283,21 +286,23 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
             keyName: 'catch',
             field: _catch,
             label: 'キャッチコピー',
-            child: Text(
-              catchText,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                height: 1.5,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sectionHeading('キャッチコピー', suggested: _suggested('catch')),
+                const SizedBox(height: 4),
+                Text(
+                  catchText,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    height: 1.5,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ],
             ),
           ),
-        ]);
-      } else {
-        children.addAll([
-          const SizedBox(height: 10),
-          _emptyTile(keyName: 'catch', field: _catch, text: 'キャッチコピーを足す'),
         ]);
       }
       return Column(
@@ -309,24 +314,27 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     // 空の「書いて」が最初に来ると、まとめたあとに宿題に見える。
     if (_editing == 'catch') return _input('キャッチコピー', _catch);
     if (catchText.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              widget.idea.title,
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w800,
-                height: 1.45,
-                color: accent,
-              ),
-            ),
+      if (_titleIsLead && _editing == 'what') {
+        return const SizedBox.shrink();
+      }
+      final title = Semantics(
+        header: true,
+        child: Text(
+          widget.idea.title,
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            height: 1.45,
+            color: accent,
           ),
-          const SizedBox(height: 8),
-          _emptyTile(keyName: 'catch', field: _catch, text: 'キャッチコピーを足す'),
-        ],
+        ),
+      );
+      if (!_titleIsLead) return title;
+      return _tappable(
+        keyName: 'what',
+        field: _what,
+        label: '何を作る',
+        child: title,
       );
     }
     return _tappable(
@@ -336,7 +344,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionHeading('キャッチコピー'),
+          _sectionHeading('キャッチコピー', suggested: _suggested('catch')),
           const SizedBox(height: 6),
           Semantics(
             header: true,
@@ -355,14 +363,20 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     );
   }
 
+  /// 作るものがまだ題名のままなら、見出しの題名と重ねて出さない。
+  bool get _titleIsLead =>
+      (widget.idea.conceptSet?.concept.trim() ?? '').isEmpty &&
+      _catch.controller.text.trim().isEmpty &&
+      _what.controller.text.trim() == widget.idea.title.trim();
+
   /// 「何を作る」は企画の概要としてリード位置に置く。
   Widget _lead() {
     if (_editing == 'what') {
       return _input('何を作る', _what, hintText: '例：1行メモからAIとの対話で詳細な企画書に育てるアプリ');
     }
     final text = _what.controller.text.trim();
-    if (text.isEmpty) {
-      return _emptyTile(keyName: 'what', field: _what, text: '何を作るか（空欄）');
+    if (text.isEmpty || _titleIsLead) {
+      return const SizedBox.shrink();
     }
     return _tappable(
       keyName: 'what',
@@ -371,14 +385,21 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionHeading('何を作る', subtitle: '企画の概要'),
+          _sectionHeading(
+            '何を作る',
+            subtitle: '企画の概要',
+            suggested: _suggested('what'),
+          ),
           const SizedBox(height: 6),
           Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w500,
               height: 1.72,
+              color: _suggested('what')
+                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                  : null,
             ),
           ),
         ],
@@ -393,7 +414,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     }
     final text = _nextStep.controller.text.trim();
     if (text.isEmpty) {
-      return _emptyTile(keyName: 'step', field: _nextStep, text: '次の一歩（空欄）');
+      return const SizedBox.shrink();
     }
     return Semantics(
       button: true,
@@ -410,9 +431,11 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                '次の一歩',
-                style: TextStyle(
+              Text(
+                _suggested('nextStep')
+                    ? '次の一歩（${widget.memo.suggestionLabel}）'
+                    : '次の一歩',
+                style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.2,
@@ -436,6 +459,107 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     );
   }
 
+  bool _visible(String key, _ReviewField field) =>
+      _editing == key || field.controller.text.trim().isNotEmpty;
+
+  /// 中身のある欄だけを並べる。空いた欄は [_addMore] にまとめる。
+  List<Widget> _blocks() {
+    return [
+      _headline(),
+      if (OwnWords.entriesFor(widget.idea, widget.memo).isNotEmpty)
+        OwnWords(idea: widget.idea, memo: widget.memo),
+      if (_visible('what', _what) && (_editing == 'what' || !_titleIsLead))
+        _lead(),
+      if (_visible('why', _why))
+        _section(
+          keyName: 'why',
+          field: _why,
+          label: 'なぜ',
+          subtitle: '背景と解きたい困りごと',
+          hintText: '思いついたきっかけや不便さと、解消したあとの理想の状態',
+        ),
+      if (_visible('who', _who))
+        _section(
+          keyName: 'who',
+          field: _who,
+          label: '誰に',
+          subtitle: '使う人と場面',
+          hintText: 'どんな人が、いつ・どこで・どんな気持ちのときに使うか',
+        ),
+      if (_visible('how', _how))
+        _section(
+          keyName: 'how',
+          field: _how,
+          label: 'どうやって',
+          subtitle: '解決の仕組みと工夫',
+          hintText: '困りごとを無理なく解く仕組みと、続けやすくする工夫',
+        ),
+      if (_visible('features', _features))
+        _section(
+          keyName: 'features',
+          field: _features,
+          label: '主な機能と使い方',
+          subtitle: '体験の流れ',
+          hintText: '・アプリを開いてから目的を果たすまでの流れと中心機能',
+        ),
+      if (_visible('scope', _scope))
+        _section(
+          keyName: 'scope',
+          field: _scope,
+          label: 'こだわりとやらないこと',
+          subtitle: '最初の版の範囲',
+          hintText: '守りたい使い心地と、最初の版ではあえて入れない機能',
+        ),
+      if (_visible('step', _nextStep)) _nextStepCard(),
+      if (_visible('open', _openQuestions)) ...[
+        Divider(
+          height: 1,
+          color: Theme.of(context).colorScheme.onSurfaceVariant
+              .withValues(alpha: 0.3),
+        ),
+        _section(
+          keyName: 'open',
+          field: _openQuestions,
+          label: '未確認のこと',
+          mutedBody: true,
+        ),
+      ],
+    ];
+  }
+
+  /// まだ書いていない欄。書きたいときだけ選べるよう、1か所に静かに置く。
+  Widget _addMore() {
+    final items = [
+      ('catch', 'キャッチコピー', _catch),
+      ('what', '何を作る', _what),
+      ('why', 'なぜ', _why),
+      ('who', '誰に', _who),
+      ('how', 'どうやって', _how),
+      ('features', '主な機能と使い方', _features),
+      ('scope', 'こだわりとやらないこと', _scope),
+      ('step', '次の一歩', _nextStep),
+      ('open', '未確認のこと', _openQuestions),
+    ].where((item) => !_visible(item.$1, item.$3)).toList();
+    if (items.isEmpty) return const SizedBox.shrink();
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('書き足す', style: TextStyle(fontSize: 13, color: muted)),
+        Wrap(
+          spacing: 4,
+          children: [
+            for (final (key, label, field) in items)
+              TextButton(
+                onPressed: widget.busy ? null : () => _startEdit(key, field),
+                child: Text(label),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -444,10 +568,10 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     final editLastAnswer = widget.onEditLastAnswer;
     final intro = switch (widget.memo.source) {
       AnswerSource.local || null => '下書きを企画メモにまとめました。タップすると直せます。',
+      _ when widget.memo.suggested?.isNotEmpty ?? false =>
+        '「${widget.memo.suggestionLabel}」は、直すと自分の言葉になります。',
       _ => 'AIがまとめた企画メモです。タップすると直せます。',
     };
-    final openEmpty =
-        _openQuestions.controller.text.trim().isEmpty && _editing != 'open';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -485,75 +609,11 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
                 const SizedBox(height: 6),
                 Text(intro, style: TextStyle(fontSize: 13, color: muted)),
                 const SizedBox(height: 20),
-                _headline(),
-                const SizedBox(height: 18),
-                _lead(),
-                const SizedBox(height: 22),
-                _section(
-                  keyName: 'why',
-                  field: _why,
-                  label: 'なぜ',
-                  subtitle: '背景と解きたい困りごと',
-                  emptyText: 'なぜ（空欄）',
-                  hintText: '思いついたきっかけや不便さと、解消したあとの理想の状態',
-                ),
-                const SizedBox(height: 18),
-                _section(
-                  keyName: 'who',
-                  field: _who,
-                  label: '誰に',
-                  subtitle: '使う人と場面',
-                  emptyText: '誰に（空欄）',
-                  hintText: 'どんな人が、いつ・どこで・どんな気持ちのときに使うか',
-                ),
-                const SizedBox(height: 18),
-                _section(
-                  keyName: 'how',
-                  field: _how,
-                  label: 'どうやって',
-                  subtitle: '解決の仕組みと工夫',
-                  emptyText: 'どうやって（空欄）',
-                  hintText: '困りごとを無理なく解く仕組みと、続けやすくする工夫',
-                ),
-                const SizedBox(height: 18),
-                _section(
-                  keyName: 'features',
-                  field: _features,
-                  label: '主な機能と使い方',
-                  subtitle: '体験の流れ',
-                  emptyText: '主な機能と使い方を足す',
-                  hintText: '・アプリを開いてから目的を果たすまでの流れと中心機能',
-                ),
-                const SizedBox(height: 18),
-                _section(
-                  keyName: 'scope',
-                  field: _scope,
-                  label: 'こだわりとやらないこと',
-                  subtitle: '最初の版の範囲',
-                  emptyText: 'こだわりとやらないことを足す',
-                  hintText: '守りたい使い心地と、最初の版ではあえて入れない機能',
-                ),
-                const SizedBox(height: 22),
-                _nextStepCard(),
-                if (!openEmpty) ...[
-                  const SizedBox(height: 22),
-                  Divider(color: muted.withValues(alpha: 0.3)),
-                  const SizedBox(height: 10),
-                  _section(
-                    keyName: 'open',
-                    field: _openQuestions,
-                    label: '未確認のこと',
-                    emptyText: '未確認（空欄）',
-                    mutedBody: true,
-                  ),
-                ] else ...[
-                  const SizedBox(height: 14),
-                  _emptyTile(
-                    keyName: 'open',
-                    field: _openQuestions,
-                    text: '未確認（空欄）',
-                  ),
+                for (final block in _blocks()) ...[
+                  block,
+                  const SizedBox(height: 20),
                 ],
+                _addMore(),
                 if (widget.memo.input case final input?) ...[
                   const SizedBox(height: 18),
                   MemoInputView(input: input, idea: widget.idea),

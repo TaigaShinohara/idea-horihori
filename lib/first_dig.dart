@@ -111,12 +111,17 @@ enum FollowUpFocus {
   }
 }
 
-/// 初回セッションの1問目または2問目で使う文脈。
+/// 初回セッションの最初の3問（きっかけ→体験→作りたい理由）で使う文脈。
 class FirstDigContext {
   final QaEntry? firstAnswer;
+  final QaEntry? secondAnswer;
   final DigQuestion? excludedQuestion;
 
-  const FirstDigContext({this.firstAnswer, this.excludedQuestion});
+  const FirstDigContext({
+    this.firstAnswer,
+    this.secondAnswer,
+    this.excludedQuestion,
+  });
 
   static String normalize(String text) => normalizeDigText(text);
   String get substantiveAnswer => firstAnswer?.substantiveAnswer ?? '';

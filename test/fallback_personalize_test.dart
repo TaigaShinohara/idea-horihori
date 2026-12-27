@@ -139,9 +139,9 @@ void main() {
       answers: answers,
       version: 1,
     );
-    expect(memo.who, answers[2].answer);
-    expect(memo.what, contains(answers[3].answer));
-    expect(memo.how, answers[4].answer);
-    expect(memo.nextStep, answers[5].answer);
+    expect(memo.who, answers[3].answer);
+    expect(memo.what, contains(answers[4].answer));
+    expect(memo.how, answers[5].answer);
+    expect(memo.nextStep, answers[6].answer);
   });
 }

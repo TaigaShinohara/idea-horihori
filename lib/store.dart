@@ -742,6 +742,10 @@ class IdeaStore extends ChangeNotifier {
       how: edited.how.trim(),
       nextStep: edited.nextStep.trim(),
       openQuestions: edited.openQuestions?.trim() ?? '',
+      catchCopy: edited.catchCopy.trim(),
+      features: edited.features.trim(),
+      scope: edited.scope.trim(),
+      suggested: edited.suggested,
       createdAt: _now(),
       version: idea.memos.length + 1,
     );

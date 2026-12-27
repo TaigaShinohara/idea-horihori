@@ -76,9 +76,65 @@ class Prompts {
         'type': 'string',
         'description': '作り込む前に今日・今週すぐ手元で試せる具体的な一歩と、そこで何を確かめるか（2〜3文）',
       },
+      'basis': {
+        'type': 'array',
+        'items': {'type': 'string'},
+        'description': '本人が答えた内容で書いた項目だけ「項目名=回答から一字一句写した短い引用」。補って書いた項目は入れない',
+      },
     },
     'required': _draftFields,
   };
+
+  /// 本人の言葉と、AIが補った提案を見分けるための指示。
+  static const basisRule =
+      '- why には、きっかけと作りたい理由を本人が話した言葉のまま残し、言い換えて弱めない\n'
+      '- basis: 本人の回答や元メモに直接書かれている内容で書いた項目だけ、"why=回答から一字一句写した短い引用" の形で並べる。'
+      'あなたが考えて補った項目は basis に入れない';
+
+  static final _basisIgnored = RegExp(r'[\s　。、．，.,!！?？「」『』"”“]');
+
+  static String _basisText(String text) => text.replaceAll(_basisIgnored, '');
+
+  /// AIが示した引用を本人の言葉と突き合わせ、裏づけのない欄を返す。
+  /// 引用がない・写し間違い・短すぎるものは、本人の言葉とは扱わない。
+  static Set<String> _unsupportedFields(
+    Object? rawBasis,
+    PlanMemo memo, {
+    required List<QaEntry> history,
+    required String note,
+    required String title,
+    PlanMemo? latestMemo,
+  }) {
+    final words = [
+      for (final entry in history) _basisText(entry.substantiveAnswer),
+      _basisText(note),
+    ];
+    final supported = <String>{};
+    for (final item in rawBasis is List ? rawBasis : const []) {
+      if (item is! String) continue;
+      final split = item.indexOf(RegExp(r'[=＝:：]'));
+      if (split < 0) continue;
+      final field = item.substring(0, split).trim();
+      final quote = _basisText(item.substring(split + 1));
+      if (quote.runes.length < 4) continue;
+      final earlier =
+          latestMemo?.suggested != null && !latestMemo!.isSuggested(field)
+          ? _basisText(latestMemo.fieldText(field))
+          : '';
+      if (words.any((text) => text.contains(quote)) ||
+          earlier.contains(quote) ||
+          (field == 'what' && _basisText(title).contains(quote))) {
+        supported.add(field);
+      }
+    }
+    return {
+      for (final field in PlanMemo.suggestableFields)
+        if (memo.fieldText(field).trim().isNotEmpty &&
+            // キャッチコピーは、本人が書き直すまで常にAIの作文。
+            (field == 'catch' || !supported.contains(field)))
+          field,
+    };
+  }
 
   static const nameCandidatesSchema = {
     'type': 'object',
@@ -136,7 +192,7 @@ class Prompts {
     for (final entry in history.reversed.take(10)) {
       if (remaining < 80) break;
       final turn =
-          'Q: ${_clip(entry.question, 90)}\n'
+          'Q: ${_clip(entry.askedText, 90)}\n'
           'A: ${_clip(entry.answer, (remaining - 100).clamp(20, 260))}';
       if (turn.runes.length > remaining) break;
       recent.add(turn);
@@ -302,6 +358,9 @@ ${_historyText(history, budget)}
       'why' =>
         '\n- これまでのきっかけを踏まえ、困りごとや願いが解消されたとき「使った人がどう感じるか・毎日がどう変わるか」を書く'
             '\n- 本人が本当に大事にしたい安心感や心地よさなど、言葉になりきっていない理想の状態をすくい上げる。機能名や作り方は書かない',
+      'motive' =>
+        '\n- きっかけの奥にある「なぜ自分がこれを放っておけないのか」を、本人の気持ちや願いとして書く'
+            '\n- 「〜したくない」「〜を助けたい」「〜だと嬉しい」のような言い切りにする。機能名・使う人の説明・儲けの話は書かない',
       _ => '',
     };
     final excludedPart = excludedChoices.isEmpty
@@ -562,7 +621,7 @@ $descriptions
     const historyHeading = '\n今回のQ&A:\n';
     const previousHeading = '\n前回の企画メモ（今回の入力とは別の参考情報）:\n';
     final turns = [
-      for (final entry in history) 'Q: ${entry.question}\nA: ${entry.answer}',
+      for (final entry in history) 'Q: ${entry.askedText}\nA: ${entry.answer}',
     ];
     final fullHistory = turns.isEmpty ? '（まだ回答なし）' : turns.join('\n');
     final noteSize = noteText.runes.length;
@@ -595,7 +654,7 @@ $descriptions
     if (reviewDraft) {
       const plainFormat =
           '\n出力はJSONのみ（コードフェンス禁止）:\n'
-          '{"catch":"キャッチコピー","what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","features":"主な機能と使い方","scope":"こだわりとやらないこと","openQuestions":"未確認のこと","nextStep":"次に試すこと"}';
+          '{"catch":"キャッチコピー","what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","features":"主な機能と使い方","scope":"こだわりとやらないこと","openQuestions":"未確認のこと","nextStep":"次に試すこと","basis":["why=回答からの引用"]}';
       final isCompact = budget <= nanoBudget;
       if (isCompact) {
         return '''
@@ -605,12 +664,13 @@ $descriptions
 - $plainWordsLine
 - catch: 場面の変化が伝わるキャッチコピー（1文・20〜35字）
 - what: どんなアプリで何ができるかの概要（2〜3文）
-- why: きっかけ・実体験の困りごと・解消後の理想（3〜4文）
+- why: きっかけ・困りごと・理想を本人の言葉のまま（3〜4文）
 - who: 使う人と具体的な利用場面（2〜3文）
 - how: 無理なく解決する仕組みと工夫（2〜3文）
 - features: 開いてからの流れと中心機能（「・」の箇条書き3〜4点）
 - scope: 守る使い心地と最初の版であえて入れない機能（2〜3文）
 - nextStep: すぐ手元で試す一歩と確かめる点（1〜2文）
+- basis: 本人が答えた項目だけ "why=回答から写した短い引用" で並べ、補った項目は入れない
 - すべての項目を必ず埋めてください。未決の項目も全体から最善の具体案で補い、検証が必要な仮説だけ openQuestions に書く。${structuredOutput ? '' : plainFormat}
 ''';
       }
@@ -631,6 +691,7 @@ $descriptions
 - 本人がうまく言葉にしきれなかった背景・利用シーン・機能の流れ・割り切りも、発言の意図から飛躍しない範囲で具体的に掘り下げて言語化する
 - $plainWordsLine
 $detailRules
+$basisRule
 - すべての項目を必ず埋めてください。回答で直接決まっていない項目も、タイトル・元メモ・回答全体から最もふさわしい具体的な企画内容を考えて補ってください。本当に判断材料がなく試して確かめるべき仮説だけ「未確認のこと」(openQuestions) に具体的に書いてください。${structuredOutput ? '' : plainFormat}
 ''';
     }
@@ -875,6 +936,8 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
     List<QaEntry> history = const [],
     int budget = standardBudget,
     String note = '',
+    String title = '',
+    PlanMemo? latestMemo,
   }) {
     final j = extractJson(text);
     if (j == null) return null;
@@ -919,6 +982,14 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
         // （次善の経路へ落とす）。履歴なしの正規化契約は従来どおり。
         return null;
       }
+      final suggested = _unsupportedFields(
+        j['basis'],
+        draft,
+        history: history,
+        note: note,
+        title: title,
+        latestMemo: latestMemo,
+      );
       var step = draft.nextStep;
       if (step.isEmpty && history.isNotEmpty) {
         // 次の一歩だけは例外: 本人が自分の言葉で答えた行動があれば、
@@ -930,7 +1001,7 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
         ).build(version: version, now: draft.createdAt).nextStep;
       }
       if (step.isEmpty) step = '続きを深掘りする';
-      return step == draft.nextStep ? draft : draft.copyWith(nextStep: step);
+      return draft.copyWith(nextStep: step, suggested: suggested);
     }
     final values = <String>[];
     for (final key in _memoFields) {

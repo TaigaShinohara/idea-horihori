@@ -46,7 +46,7 @@ class MemoInputView extends StatelessWidget {
             for (final answer in answers) ...[
               const SizedBox(height: 12),
               SelectableText(
-                'Q: ${answer.question}',
+                'Q: ${answer.askedText}',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,

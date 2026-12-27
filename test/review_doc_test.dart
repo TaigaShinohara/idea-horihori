@@ -232,7 +232,7 @@ void main() {
       expect(changed?.catchCopy, '観た直後の最高のシーンを、みんなで見つける。');
     });
 
-    testWidgets('キャッチコピー無しの下書きでは「書く」タイルから追加できる', (tester) async {
+    testWidgets('キャッチコピー無しの下書きでは「書き足す」から追加できる', (tester) async {
       PlanMemo? changed;
       await pumpPane(
         tester,
@@ -241,8 +241,10 @@ void main() {
         onChanged: (m) => changed = m,
       );
       expect(find.text('映画SNS'), findsOneWidget);
-      expect(find.text('キャッチコピーを足す'), findsOneWidget);
-      await tester.tap(find.text('キャッチコピーを足す'));
+      expect(find.widgetWithText(TextButton, 'キャッチコピー'), findsOneWidget);
+      await tester.ensureVisible(find.widgetWithText(TextButton, 'キャッチコピー'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'キャッチコピー'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '新しいキャッチ');
       expect(changed?.catchCopy, '新しいキャッチ');
@@ -298,7 +300,9 @@ void main() {
       expect(parsed, isNotNull);
       expect(parsed!.features, detailedFeatures);
       expect(parsed.scope, contains('星評価'));
-      expect(parsed.filledFieldLabels, [
+      // 本人の回答に裏づけのない欄は、すべてAIの提案のまま。
+      expect(parsed.filledFieldLabels, isEmpty);
+      expect(parsed.copyWith(suggested: const {}).filledFieldLabels, [
         '何を作る',
         '誰に',
         'なぜ',

@@ -195,7 +195,7 @@ void main() {
         firstDig: const FirstDigContext(firstAnswer: firstAnswer),
       );
       expect(q2.id, 'why');
-      expect(q2.text, 'どんな体験にしたい？');
+      expect(q2.text, '「散歩中に見つけた良い道を忘れてしまった」\nどんな体験にしたい？');
       expect(q2.choices, ['静けさを取り戻す', '小さな達成感を味わう', '誰かと笑い合う']);
     });
 
