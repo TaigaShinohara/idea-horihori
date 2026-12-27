@@ -11,7 +11,6 @@ import 'package:horihori/models.dart';
 import 'package:horihori/plan_document.dart';
 import 'package:horihori/prompts.dart';
 import 'package:horihori/store.dart';
-import 'package:horihori/widgets/own_words.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -126,14 +125,19 @@ void main() {
 
       await _tap(tester, find.text('ここまでをまとめる'));
       expect(find.textContaining('空欄'), findsNothing);
-      expect(find.byType(SuggestionTag), ai ? findsWidgets : findsNothing);
+      final proposal = ai ? 'AIの提案' : '提案';
+      expect(find.text(proposal), findsOneWidget);
       await _tap(tester, find.text('企画メモを保存'));
 
       // C1: 折りたたみを開かず、保存した画面で読める。
       expect(find.textContaining(_origin).hitTestable(), findsWidgets);
       expect(find.textContaining(_motive).hitTestable(), findsWidgets);
-      // C2: 提案と分かる。
-      expect(find.byType(SuggestionTag), findsWidgets);
+      // C2: 欄ごとの印ではなく、1つの見出しで提案と分かる。
+      expect(find.text(proposal), findsOneWidget);
+      expect(
+        find.text(PlanMemo.rewordedLabel),
+        ai ? findsOneWidget : findsNothing,
+      );
 
       final idea = store.visibleIdeas.single;
       final memo = idea.memos.single;

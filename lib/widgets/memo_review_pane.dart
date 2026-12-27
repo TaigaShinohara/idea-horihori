@@ -60,6 +60,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
 
   /// いま入力欄になっているセクションのキー。null は全て文書表示。
   String? _editing;
+  String? _editingOrigin;
 
   _ReviewField _createField(String key, String text) {
     final focus = FocusNode();
@@ -95,8 +96,11 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     super.dispose();
   }
 
-  /// 表示中の内容から、この欄がまだAIや定型の提案のままかを見る。
-  bool _suggested(String field) => widget.memo.isSuggested(field);
+  /// この欄を置くまとまり。書いている途中で欄が動かないよう、
+  /// 編集中は書き始めたときの場所に留める。
+  String? _originOf(String key) => _editing == key
+      ? _editingOrigin
+      : widget.memo.originTag(key == 'step' ? 'nextStep' : key);
 
   void _emitChanges() {
     final memo = widget.memo;
@@ -131,7 +135,11 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
 
   void _startEdit(String key, _ReviewField field) {
     if (widget.busy) return;
-    setState(() => _editing = key);
+    final origin = _originOf(key);
+    setState(() {
+      _editing = key;
+      _editingOrigin = origin;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) field.focus.requestFocus();
     });
@@ -178,12 +186,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     );
   }
 
-  Widget _sectionHeading(
-    String label, {
-    String? subtitle,
-    Color? color,
-    String? tag,
-  }) {
+  Widget _sectionHeading(String label, {String? subtitle, Color? color}) {
     final heading = Text(
       label,
       style: TextStyle(
@@ -193,7 +196,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
         color: color ?? accentTextColor(context),
       ),
     );
-    if (tag == null && (subtitle == null || subtitle.isEmpty)) return heading;
+    if (subtitle == null || subtitle.isEmpty) return heading;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Wrap(
       spacing: 8,
@@ -201,10 +204,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         heading,
-        if (tag != null)
-          SuggestionTag(label: tag)
-        else
-          Text(subtitle!, style: TextStyle(fontSize: 12, color: muted)),
+        Text(subtitle, style: TextStyle(fontSize: 12, color: muted)),
       ],
     );
   }
@@ -224,7 +224,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     if (text.isEmpty) {
       return const SizedBox.shrink();
     }
-    final bodyColor = mutedBody || _suggested(keyName)
+    final bodyColor = mutedBody
         ? theme.colorScheme.onSurfaceVariant
         : theme.colorScheme.onSurface;
     return _tappable(
@@ -237,7 +237,6 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
           _sectionHeading(
             label,
             subtitle: subtitle,
-            tag: widget.memo.originTag(keyName),
             color: mutedBody ? theme.colorScheme.onSurfaceVariant : null,
           ),
           const SizedBox(height: 6),
@@ -253,7 +252,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
   /// 一番上の見出し（コンセプト or キャッチコピー）。
   Widget _headline() {
     final concept = widget.idea.conceptSet?.concept.trim() ?? '';
-    final catchText = _catch.controller.text.trim();
+    final catchText = _catchInHeadline ? _catch.controller.text.trim() : '';
     final accent = accentTextColor(context);
     final children = <Widget>[];
     if (concept.isNotEmpty) {
@@ -274,7 +273,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
         ),
       ]);
       // コンセプトがある場合、キャッチコピーは一段小さい見出しとして添える。
-      if (_editing == 'catch') {
+      if (_editing == 'catch' && _catchInHeadline) {
         children.addAll([
           const SizedBox(height: 14),
           _input('キャッチコピー', _catch),
@@ -289,7 +288,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _sectionHeading('キャッチコピー', tag: widget.memo.originTag('catch')),
+                _sectionHeading('キャッチコピー'),
                 const SizedBox(height: 4),
                 Text(
                   catchText,
@@ -312,7 +311,9 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     }
     // コンセプトもキャッチコピーも無いときは、本人の題名を顔にする。
     // 空の「書いて」が最初に来ると、まとめたあとに宿題に見える。
-    if (_editing == 'catch') return _input('キャッチコピー', _catch);
+    if (_editing == 'catch' && _catchInHeadline) {
+      return _input('キャッチコピー', _catch);
+    }
     if (catchText.isEmpty) {
       if (_titleIsLead && _editing == 'what') {
         return const SizedBox.shrink();
@@ -344,7 +345,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionHeading('キャッチコピー', tag: widget.memo.originTag('catch')),
+          _sectionHeading('キャッチコピー'),
           const SizedBox(height: 6),
           Semantics(
             header: true,
@@ -363,10 +364,13 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     );
   }
 
+  /// AIが考えたキャッチコピーは見出しにせず、AIの文のまとまりに置く。
+  bool get _catchInHeadline => _originOf('catch') == null;
+
   /// 作るものがまだ題名のままなら、見出しの題名と重ねて出さない。
   bool get _titleIsLead =>
       (widget.idea.conceptSet?.concept.trim() ?? '').isEmpty &&
-      _catch.controller.text.trim().isEmpty &&
+      (!_catchInHeadline || _catch.controller.text.trim().isEmpty) &&
       _what.controller.text.trim() == widget.idea.title.trim();
 
   /// 「何を作る」は企画の概要としてリード位置に置く。
@@ -385,11 +389,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionHeading(
-            '何を作る',
-            subtitle: '企画の概要',
-            tag: widget.memo.originTag('what'),
-          ),
+          _sectionHeading('何を作る', subtitle: '企画の概要'),
           const SizedBox(height: 6),
           Text(
             text,
@@ -397,9 +397,6 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
               fontSize: 17,
               fontWeight: FontWeight.w500,
               height: 1.72,
-              color: _suggested('what')
-                  ? Theme.of(context).colorScheme.onSurfaceVariant
-                  : null,
             ),
           ),
         ],
@@ -432,10 +429,7 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                switch (widget.memo.originTag('nextStep')) {
-                  final tag? => '次の一歩（$tag）',
-                  _ => '次の一歩',
-                },
+                '次の一歩',
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -465,53 +459,78 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
 
   /// 中身のある欄だけを並べる。空いた欄は [_addMore] にまとめる。
   List<Widget> _blocks() {
+    final sections = <(String, Widget)>[
+      if (!_catchInHeadline && _visible('catch', _catch))
+        ('catch', _section(keyName: 'catch', field: _catch, label: 'キャッチコピー')),
+      if (_visible('what', _what) && (_editing == 'what' || !_titleIsLead))
+        ('what', _lead()),
+      if (_visible('why', _why))
+        (
+          'why',
+          _section(
+            keyName: 'why',
+            field: _why,
+            label: 'なぜ',
+            subtitle: '背景と解きたい困りごと',
+            hintText: '思いついたきっかけや不便さと、解消したあとの理想の状態',
+          ),
+        ),
+      if (_visible('who', _who))
+        (
+          'who',
+          _section(
+            keyName: 'who',
+            field: _who,
+            label: '誰に',
+            subtitle: '使う人と場面',
+            hintText: 'どんな人が、いつ・どこで・どんな気持ちのときに使うか',
+          ),
+        ),
+      if (_visible('how', _how))
+        (
+          'how',
+          _section(
+            keyName: 'how',
+            field: _how,
+            label: 'どうやって',
+            subtitle: '解決の仕組みと工夫',
+            hintText: '困りごとを無理なく解く仕組みと、続けやすくする工夫',
+          ),
+        ),
+      if (_visible('features', _features))
+        (
+          'features',
+          _section(
+            keyName: 'features',
+            field: _features,
+            label: '主な機能と使い方',
+            subtitle: '体験の流れ',
+            hintText: '・アプリを開いてから目的を果たすまでの流れと中心機能',
+          ),
+        ),
+      if (_visible('scope', _scope))
+        (
+          'scope',
+          _section(
+            keyName: 'scope',
+            field: _scope,
+            label: 'こだわりとやらないこと',
+            subtitle: '最初の版の範囲',
+            hintText: '守りたい使い心地と、最初の版ではあえて入れない機能',
+          ),
+        ),
+      if (_visible('step', _nextStep)) ('step', _nextStepCard()),
+    ];
     return [
       _headline(),
       if (OwnWords.entriesFor(widget.idea, widget.memo).isNotEmpty)
         OwnWords(idea: widget.idea, memo: widget.memo),
-      if (_visible('what', _what) && (_editing == 'what' || !_titleIsLead))
-        _lead(),
-      if (_visible('why', _why))
-        _section(
-          keyName: 'why',
-          field: _why,
-          label: 'なぜ',
-          subtitle: '背景と解きたい困りごと',
-          hintText: '思いついたきっかけや不便さと、解消したあとの理想の状態',
-        ),
-      if (_visible('who', _who))
-        _section(
-          keyName: 'who',
-          field: _who,
-          label: '誰に',
-          subtitle: '使う人と場面',
-          hintText: 'どんな人が、いつ・どこで・どんな気持ちのときに使うか',
-        ),
-      if (_visible('how', _how))
-        _section(
-          keyName: 'how',
-          field: _how,
-          label: 'どうやって',
-          subtitle: '解決の仕組みと工夫',
-          hintText: '困りごとを無理なく解く仕組みと、続けやすくする工夫',
-        ),
-      if (_visible('features', _features))
-        _section(
-          keyName: 'features',
-          field: _features,
-          label: '主な機能と使い方',
-          subtitle: '体験の流れ',
-          hintText: '・アプリを開いてから目的を果たすまでの流れと中心機能',
-        ),
-      if (_visible('scope', _scope))
-        _section(
-          keyName: 'scope',
-          field: _scope,
-          label: 'こだわりとやらないこと',
-          subtitle: '最初の版の範囲',
-          hintText: '守りたい使い心地と、最初の版ではあえて入れない機能',
-        ),
-      if (_visible('step', _nextStep)) _nextStepCard(),
+      for (final origin in widget.memo.originOrder) ...[
+        if (origin != null && sections.any((s) => _originOf(s.$1) == origin))
+          OriginHeading(label: origin),
+        for (final (key, section) in sections)
+          if (_originOf(key) == origin) section,
+      ],
       if (_visible('open', _openQuestions)) ...[
         Divider(
           height: 1,

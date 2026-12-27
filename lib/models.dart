@@ -273,12 +273,17 @@ class PlanMemo {
 
   bool isSuggested(String field) => suggested?.contains(field) ?? false;
 
-  /// 本人の言葉そのままではない欄に添える目印。そのままの欄は null。
+  /// 本人の言葉そのままではない欄をまとめる見出し。そのままの欄は null。
   String? originTag(String field) => isSuggested(field)
       ? suggestionLabel
       : reworded.contains(field)
-      ? 'AIが整えた文'
+      ? rewordedLabel
       : null;
+
+  static const rewordedLabel = 'AIが整えた文';
+
+  /// 画面に並べる順。本人の言葉を先に、AIの文をあとに置く。
+  List<String?> get originOrder => [null, rewordedLabel, suggestionLabel];
 
   /// AIがまとめた旧メモで、どこを補ったかの記録がないもの。
   bool get suggestionsUnknown =>

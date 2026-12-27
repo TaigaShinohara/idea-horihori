@@ -3,21 +3,24 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import 'glass.dart';
 
-/// 本人の言葉と見分けるための目印（「AIの提案」「AIが整えた文」）。
-class SuggestionTag extends StatelessWidget {
+/// ここから下がAIの文だと示す見出し。欄ごとには印を付けず、1回だけ出す。
+class OriginHeading extends StatelessWidget {
   final String label;
-  const SuggestionTag({super.key, required this.label});
+  const OriginHeading({super.key, required this.label});
 
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: muted.withValues(alpha: 0.6)),
-      ),
-      child: Text(label, style: TextStyle(fontSize: 12, color: muted)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Divider(height: 1, color: muted.withValues(alpha: 0.3)),
+        const SizedBox(height: 12),
+        Semantics(
+          header: true,
+          child: Text(label, style: TextStyle(fontSize: 13, color: muted)),
+        ),
+      ],
     );
   }
 }
