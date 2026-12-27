@@ -135,7 +135,7 @@ abstract class _GuidedRemoteBackend implements GuidedDigBackend {
     FirstDigContext? firstDig,
   }) async {
     if (firstDig != null) {
-      // 初回の2問は固定質問（思いついたきっかけ／どんな体験にしたいか）。
+      // 初回の3問は固定質問（思いついたきっかけ／どんな体験にしたいか／作りたい理由）。
       // 質問文は固定し、AI はメモと回答に即した選択肢だけを作る。
       // 解釈できなければ例外にして、定型の固定質問へ倒す。
       final fixed = FallbackQuestions.styled(
@@ -159,11 +159,14 @@ abstract class _GuidedRemoteBackend implements GuidedDigBackend {
       );
       final choices = Prompts.parseChoices(text, questionId: fixed.id);
       if (choices == null) throw badResponse;
-      return DigQuestion(
-        id: fixed.id,
-        text: fixed.text,
-        choices: choices,
-        axis: fixed.axis,
+      return FallbackQuestions.withOriginQuote(
+        DigQuestion(
+          id: fixed.id,
+          text: fixed.text,
+          choices: choices,
+          axis: fixed.axis,
+        ),
+        firstDig,
       );
     }
     final text = await generatePrompt(
@@ -213,6 +216,8 @@ abstract class _GuidedRemoteBackend implements GuidedDigBackend {
       reviewDraft: reviewDraft,
       history: history,
       note: note,
+      title: idea.title,
+      latestMemo: idea.memos.lastOrNull,
     );
     if (memo == null) throw badResponse;
     return memo;
@@ -543,13 +548,17 @@ class LocalBackend implements GuidedDigBackend {
     DigStyle style = DigStyle.friend,
     bool reviewDraft = false,
   }) async {
-    return LocalMemoBuilder.build(
+    final memo = LocalMemoBuilder.build(
       title: idea.title,
       note: idea.note,
       answers: history,
       version: version,
       reviewDraft: reviewDraft,
     );
+    final previous = idea.memos.lastOrNull;
+    return reviewDraft && previous != null
+        ? LocalMemoBuilder.carryOver(memo, previous, idea.title)
+        : memo;
   }
 
   @override

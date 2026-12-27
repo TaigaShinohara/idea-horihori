@@ -324,7 +324,7 @@ void main() {
     await _tapVisible(tester, find.byType(ChoiceRow).first);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
     await _settle(tester);
-    expect(find.textContaining('企画メモにできるライン'), findsOneWidget);
+    expect(find.text('企画メモにできます'), findsOneWidget);
     await _tapVisible(tester, find.text('ここまでをまとめる'));
     expect(find.text('企画メモを保存'), findsOneWidget);
   });

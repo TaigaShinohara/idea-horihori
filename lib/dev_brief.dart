@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'plan_document.dart';
 
 /// 開発指示書の書き出し（v0.2 項目5）。
 /// 育った企画メモを「アプリを作って」と他のAI／開発者へ渡せる指示文に変換する純関数。
@@ -11,6 +12,15 @@ String buildDevBrief(Idea idea, {PlanMemo? memo}) {
   final buf = StringBuffer();
   buf.writeln('アプリ開発の指示書: ${input?.title ?? idea.title}');
   buf.writeln();
+
+  final origin = idea.originWords;
+  final motive = idea.motiveWords;
+  if (origin.isNotEmpty || motive.isNotEmpty) {
+    buf.writeln('## 作りたい理由（本人の言葉）');
+    if (origin.isNotEmpty) buf.writeln('- きっかけ: $origin');
+    if (motive.isNotEmpty) buf.writeln('- 自分で作りたい理由: $motive');
+    buf.writeln();
+  }
 
   // v0.6.0: コンセプト＋コアピラーがあれば冒頭に置く（開発の物差し）。
   final conceptSet = idea.conceptSet;
@@ -26,7 +36,11 @@ String buildDevBrief(Idea idea, {PlanMemo? memo}) {
   }
 
   if (memo != null && memo.catchCopy.trim().isNotEmpty) {
-    buf.writeln('## キャッチコピー');
+    buf.writeln(
+      memo.isSuggested('catch')
+          ? '## キャッチコピー（${memo.suggestionLabel}）'
+          : '## キャッチコピー',
+    );
     buf.writeln(memo.catchCopy.trim());
     buf.writeln();
   }
@@ -34,34 +48,7 @@ String buildDevBrief(Idea idea, {PlanMemo? memo}) {
   if (memo == null) {
     buf.writeln('（まだ企画メモがない）');
   } else if (reviewed) {
-    buf.writeln('## 決めたこと');
-    var wroteSection = false;
-    for (final (label, value) in [
-      ('何を作る（企画の概要）', memo.what),
-      ('なぜ（背景と解きたい困りごと）', memo.why),
-      ('誰に（使う人と場面）', memo.who),
-      ('どうやって（解決の仕組みと工夫）', memo.how),
-      ('主な機能と使い方', memo.features),
-      ('こだわりとやらないこと', memo.scope),
-    ]) {
-      final text = value.trim();
-      if (text.isEmpty) continue;
-      buf.writeln();
-      buf.writeln('### $label');
-      buf.writeln(text);
-      wroteSection = true;
-    }
-    if (!wroteSection) buf.writeln('（確認中）');
-    if (memo.nextStep.trim().isNotEmpty) {
-      buf.writeln();
-      buf.writeln('## 次に試すこと');
-      buf.writeln(memo.nextStep.trim());
-    }
-    if (memo.openQuestions!.trim().isNotEmpty) {
-      buf.writeln();
-      buf.writeln('## 未確認のこと');
-      buf.writeln(memo.openQuestions!.trim());
-    }
+    writeReviewedSections(buf, memo);
   } else {
     buf.writeln('## 企画メモ');
     buf.writeln('- 何を作る: ${memo.what}');
@@ -89,13 +76,23 @@ String buildDevBrief(Idea idea, {PlanMemo? memo}) {
     buf.writeln();
     buf.writeln(input == null ? '## 深掘りQ&Aの要点' : '## この版の質問と回答');
     for (final a in answers) {
-      buf.writeln('- Q: ${a.question} → A: ${a.answer}');
+      buf.writeln('- Q: ${a.askedText} → A: ${a.answer}');
     }
   }
 
   buf.writeln();
   if (input != null) {
     buf.writeln('元メモの制約を守り、矛盾や未確認の要件は実装前に本人へ確認してください。');
+  }
+  if (origin.isNotEmpty || motive.isNotEmpty) {
+    buf.writeln('迷ったときは「作りたい理由（本人の言葉）」に合うほうを選んでください。');
+  }
+  if (memo != null &&
+      ((memo.suggested?.isNotEmpty ?? false) || memo.suggestionsUnknown)) {
+    buf.writeln('提案は本人が決めたことではありません。採用する前に、使うかどうかを本人に確かめてください。');
+  }
+  if (memo != null && memo.reworded.isNotEmpty) {
+    buf.writeln('「AIが整えた文」は、本人の回答をもとにAIが書いた文です。回答と食い違うときは、回答を優先してください。');
   }
   if (reviewed) {
     if (memo!.what.trim().isEmpty && memo.features.trim().isEmpty) {

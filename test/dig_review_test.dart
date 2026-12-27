@@ -202,7 +202,7 @@ void main() {
     await tapText(tester, '質問に戻る');
     await tapText(tester, '1問もどる');
     expect(idea.resumableSession!.reviewDraft, isNull);
-    expect(find.text('別の質問'), findsNothing);
+    expect(find.text('別の質問'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '会議の後、次にすることを思い出せない');
     await tapText(tester, '答える');
     await tapText(tester, 'もう1問');

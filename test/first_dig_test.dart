@@ -170,7 +170,8 @@ void main() {
       firstDig: const FirstDigContext(firstAnswer: _answer),
     );
     expect(second.id, 'why');
-    expect(second.text, 'どんな体験にしたい？');
+    // きっかけで本人が話した言葉を受けて聞く。
+    expect(second.text, '「通販で期限を知らず、注文メールを探した」\nどんな体験にしたい？');
     // 「別の質問」は固定質問の文面を変えず、選択肢だけを差し替える。
     final alternative = await backend.nextQuestion(
       idea: _idea(),
@@ -256,7 +257,8 @@ void main() {
     );
     // 欄が決まらない回答も落とさず、質問つきで未確認のことに残す。
     expect(fallback.openQuestions, 'どんな場面で使う？ → 通販で期限を知らず、注文メールを探した。');
-    expect(fallback.nextStep, '');
+    expect(fallback.nextStep, LocalMemoBuilder.suggestedStep);
+    expect(fallback.isSuggested('nextStep'), isTrue);
     expect(fallback.ease, isNull);
   });
 
@@ -306,7 +308,7 @@ void main() {
     );
     expect(calls, 1);
     expect(question.id, 'why');
-    expect(question.text, 'どんな体験にしたい？');
+    expect(question.text, '「通販で期限を知らず、注文メールを探した」\nどんな体験にしたい？');
     expect(question.choices.first, endsWith('（推奨）'));
   });
 }

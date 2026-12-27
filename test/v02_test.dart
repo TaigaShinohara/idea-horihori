@@ -217,11 +217,12 @@ void main() {
       expect(p, contains('失敗するとしたら'));
     });
 
-    test('定型1周目は基本6問完走を優先し、2周目以降の due で逆張りが出て二度出ない（R-01）', () async {
+    test('定型1周目は基本7問完走を優先し、2周目以降の due で逆張りが出て二度出ない（R-01）', () async {
       final backend = LocalBackend();
       final history = [
         const QaEntry(questionId: 'origin', question: '', answer: 'x'),
         const QaEntry(questionId: 'why', question: '', answer: 'x'),
+        const QaEntry(questionId: 'motive', question: '', answer: 'x'),
         const QaEntry(questionId: 'who', question: '', answer: 'x'),
         const QaEntry(questionId: 'what', question: '', answer: 'x'),
       ];
@@ -234,7 +235,7 @@ void main() {
       expect(firstRoundHow.id, 'how');
       expect(firstRoundHow.isContrarian, isFalse);
 
-      // 次の問で next が出て基本6スロットを完走できる
+      // 次の問で next が出て基本7スロットを完走できる
       final firstRoundNext = await backend.nextQuestion(
         idea: _idea(),
         history: [

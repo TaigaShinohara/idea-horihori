@@ -76,7 +76,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
       _selectedChoice != null || _freeCtrl.text.trim().isNotEmpty;
   bool get _reviewing => _session.reviewOpen && _session.reviewDraft != null;
   bool get _openingTurn =>
-      _session.guidedOpening && _session.answers.length < 2;
+      _session.guidedOpening && _session.answers.length < 3;
 
   /// v0.6.7: まとめられるのは最低3問答えてから。それまでは自動で次へ進み、
   /// 3問以降は毎回ここで「もう1問／まとめる」を選べる。上限はない。
@@ -90,6 +90,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   FirstDigContext? _firstDig({DigQuestion? excludedQuestion}) => _openingTurn
       ? FirstDigContext(
           firstAnswer: _session.answers.firstOrNull,
+          secondAnswer: _session.answers.elementAtOrNull(1),
           excludedQuestion: excludedQuestion,
         )
       : null;
@@ -1206,7 +1207,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
                                                   : 'あと$remaining問で企画メモにできます'
                                             : concretenessPercent(done) >= 100
                                             ? 'この先も深掘りできます'
-                                            : '企画メモにできるラインに到達しています',
+                                            : '企画メモにできます',
                                         style: TextStyle(
                                           fontSize: 13,
                                           color: muted,
@@ -1394,12 +1395,7 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
   }
 
   Widget _questionCard(DigQuestion q) {
-    final quoteEnd =
-        q.axis != null &&
-            FollowUpFocus.fromQuestionId(q.id) != null &&
-            q.text.startsWith('「')
-        ? q.text.indexOf('」\n')
-        : -1;
+    final (quote, asked) = splitQuotedQuestion(q.text);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       child: Column(
@@ -1413,15 +1409,12 @@ class _DigScreenState extends State<DigScreen> with WidgetsBindingObserver {
               animate: true,
               height: MediaQuery.sizeOf(context).height >= 780 ? 136 : 78,
             ),
-          if (quoteEnd >= 0) ...[
-            Text(
-              q.text.substring(0, quoteEnd + 1),
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+          if (quote.isNotEmpty) ...[
+            Text(quote, style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: 8),
           ],
           Text(
-            quoteEnd >= 0 ? q.text.substring(quoteEnd + 2) : q.text,
+            asked,
             style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
@@ -1682,7 +1675,7 @@ class _OpeningCheckpointCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Q: ${a.question}',
+                      'Q: ${a.askedText}',
                       style: TextStyle(fontSize: 12, color: muted, height: 1.4),
                     ),
                     const SizedBox(height: 2),

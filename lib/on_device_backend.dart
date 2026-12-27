@@ -613,7 +613,7 @@ class OnDeviceBackend implements GuidedDigBackend {
     FirstDigContext? firstDig,
   }) {
     if (firstDig != null) {
-      // 初回の2問は固定質問（思いついたきっかけ／どんな体験にしたいか）。
+      // 初回の3問は固定質問（思いついたきっかけ／どんな体験にしたいか／作りたい理由）。
       // 質問文は固定し、端末AIはメモと回答に即した選択肢だけを作る。
       // 解釈できなければ例外にして、次のバックエンド（定型の固定質問）へ倒す。
       final fixed = FallbackQuestions.styled(
@@ -637,11 +637,14 @@ class OnDeviceBackend implements GuidedDigBackend {
         (text, _) {
           final choices = Prompts.parseChoices(text, questionId: fixed.id);
           if (choices == null) return null;
-          return DigQuestion(
-            id: fixed.id,
-            text: fixed.text,
-            choices: choices,
-            axis: fixed.axis,
+          return FallbackQuestions.withOriginQuote(
+            DigQuestion(
+              id: fixed.id,
+              text: fixed.text,
+              choices: choices,
+              axis: fixed.axis,
+            ),
+            firstDig,
           );
         },
         schema: (_) => Prompts.choicesSchema,
@@ -721,6 +724,8 @@ class OnDeviceBackend implements GuidedDigBackend {
         history: history,
         budget: budget,
         note: note,
+        title: idea.title,
+        latestMemo: idea.memos.lastOrNull,
       ),
       schema: reviewDraft ? (_) => Prompts.reviewMemoSchema : null,
       // 詳細な企画書は9欄で長いため出力トークン枠も広げ、

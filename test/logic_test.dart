@@ -105,13 +105,14 @@ void main() {
   });
 
   group('フォールバック質問', () {
-    test('6問の定型セット（きっかけ→体験→使う人→形→助け方→最初の一歩）が順に出る', () {
-      expect(FallbackQuestions.questions.length, 6);
+    test('7問の定型セット（きっかけ→体験→作りたい理由→使う人→形→助け方→最初の一歩）が順に出る', () {
+      expect(FallbackQuestions.questions.length, 7);
       expect(FallbackQuestions.nextAfter(0)?.id, 'origin');
       expect(FallbackQuestions.nextAfter(1)?.id, 'why');
-      expect(FallbackQuestions.nextAfter(2)?.id, 'who');
-      expect(FallbackQuestions.nextAfter(5)?.id, 'next');
-      expect(FallbackQuestions.nextAfter(6), isNull);
+      expect(FallbackQuestions.nextAfter(2)?.id, 'motive');
+      expect(FallbackQuestions.nextAfter(3)?.id, 'who');
+      expect(FallbackQuestions.nextAfter(6)?.id, 'next');
+      expect(FallbackQuestions.nextAfter(7), isNull);
     });
     test('全質問に選択肢が3つある', () {
       for (final q in FallbackQuestions.questions) {
@@ -350,7 +351,7 @@ void main() {
       expect(withFull.id, startsWith('extra'));
 
       // DigScreen がローカル時に渡す「現セッションのみ」の履歴では
-      // 固定質問（思いついたきっかけ→どんな体験にしたいか→誰に使ってほしいか）の順に出る
+      // 固定質問（思いついたきっかけ→どんな体験にしたいか→作りたい理由）の順に出る
       final q = await backend.nextQuestion(idea: _idea(), history: const []);
       expect(q.id, 'origin');
       final q2 = await backend.nextQuestion(
@@ -375,14 +376,14 @@ void main() {
           QaEntry(questionId: 'why', question: 'どんな体験にしたい？', answer: '楽になる'),
         ],
       );
-      expect(q3.id, 'who');
+      expect(q3.id, 'motive');
     });
   });
 
   group('シリアライズ往復', () {
     test('Idea の toJson/fromJson でセッションとメモが保たれる', () {
       final idea = _idea(sessions: [_sessionWith(2)], memos: [_memo(1)]);
-      idea.sessions.first.pendingQuestion = FallbackQuestions.questions[3];
+      idea.sessions.first.pendingQuestion = FallbackQuestions.questions[4];
       final restored = Idea.fromJson(idea.toJson());
       expect(restored.title, idea.title);
       expect(restored.totalAnswers, 2);

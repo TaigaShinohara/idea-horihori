@@ -23,6 +23,14 @@ class FallbackQuestions {
     text: 'どんな体験にしたい？',
     choices: ['困ったときにすぐ助かる', '無理なく楽しく続けられる', '自分の変化や成長がわかる'],
   );
+
+  /// 3問目。きっかけの奥にある、自分で作りたい理由を聞く。
+  static const DigQuestion motiveQuestion = DigQuestion(
+    id: 'motive',
+    axis: 'why',
+    text: 'どうして自分で作りたいと思った？',
+    choices: ['もう同じ思いをしたくない', '同じことで困っている人を助けたい', 'あったら毎日が楽しくなる'],
+  );
   static const DigQuestion targetQuestion = DigQuestion(
     id: 'who',
     axis: 'who',
@@ -41,6 +49,11 @@ class FallbackQuestions {
     '新しい発見や気づきがある',
     '誰かと一緒に楽しめる',
   ];
+  static const List<String> motiveAltChoices = [
+    '今あるものでは満足できない',
+    '身近な人に喜んでほしい',
+    '自分の手で形にしてみたい',
+  ];
   static const List<String> targetAltChoices = [
     '趣味をもっと楽しみたい人',
     '仕事や作業をスムーズにしたい人',
@@ -48,16 +61,20 @@ class FallbackQuestions {
   ];
 
   /// 初回セッションの何問目かを [context] から決め、固定質問を返す。
-  /// 1問目＝思いついたきっかけ、2問目＝どんな体験にしたいか。除外指定（別の質問）が
-  /// 同じ固定質問なら、選択肢だけを予備セットへ差し替える。
+  /// 1問目＝思いついたきっかけ、2問目＝どんな体験にしたいか、3問目＝自分で作りたい理由。
+  /// 除外指定（別の質問）が同じ固定質問なら、選択肢だけを予備セットへ差し替える。
   static DigQuestion fixedOpening(FirstDigContext context) {
     final base = context.firstAnswer == null
         ? originQuestion
-        : experienceQuestion;
+        : context.secondAnswer == null
+        ? experienceQuestion
+        : motiveQuestion;
     if (context.excludedQuestion?.id != base.id) return base;
-    final alt = base.id == originQuestion.id
-        ? originAltChoices
-        : experienceAltChoices;
+    final alt = switch (base.id) {
+      'origin' => originAltChoices,
+      'motive' => motiveAltChoices,
+      _ => experienceAltChoices,
+    };
     if (alt.toSet().containsAll(context.excludedQuestion!.choices)) {
       return base;
     }
@@ -69,9 +86,44 @@ class FallbackQuestions {
     );
   }
 
+  /// きっかけへの答えを質問の前に引用する。まだ答えがなければそのまま返す。
+  static DigQuestion withOriginQuote(DigQuestion q, FirstDigContext context) {
+    final quote = quoteOf(context.substantiveAnswer);
+    if (quote.isEmpty) return q;
+    return DigQuestion(
+      id: q.id,
+      text: '「$quote」\n${q.text}',
+      choices: q.choices,
+      axis: q.axis,
+      isContrarian: q.isContrarian,
+      source: q.source,
+    );
+  }
+
+  /// 本人の言葉を1〜2行に収める。長いときは、気持ちが出やすい最後の一文を使う。
+  static String quoteOf(String answer) {
+    const max = 45;
+    String clean(String s) => s
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll('「', '『')
+        .replaceAll('」', '』')
+        .replaceFirst(RegExp(r'[。．]+$'), '')
+        .trim();
+    final whole = clean(answer);
+    if (whole.runes.length <= max) return whole;
+    final last = clean(
+      whole
+          .split(RegExp(r'(?<=[。！？!?])'))
+          .lastWhere((s) => s.trim().isNotEmpty, orElse: () => whole),
+    );
+    if (last.runes.length <= max) return last;
+    return '${String.fromCharCodes(last.runes.take(max - 1))}…';
+  }
+
   static const List<DigQuestion> questions = [
     originQuestion,
     experienceQuestion,
+    motiveQuestion,
     targetQuestion,
     DigQuestion(
       id: 'what',
@@ -90,7 +142,7 @@ class FallbackQuestions {
     ),
   ];
 
-  /// 初回の2問は固定質問（きっかけ→どんな体験にしたいか）に統一する。
+  /// 初回の3問は固定質問（きっかけ→どんな体験にしたいか→自分で作りたい理由）に統一する。
   /// 旧来の観点分類（OpeningFocus 等）は、過去セッションの保存データの
   /// 解釈のために first_dig.dart 側に残してある。
   static DigQuestion firstDig(
@@ -98,7 +150,7 @@ class FallbackQuestions {
     DigStyle style,
     DigViewpoint viewpoint,
   ) {
-    return styled(fixedOpening(context), style);
+    return withOriginQuote(styled(fixedOpening(context), style), context);
   }
 
   /// 回答済み件数の次に出す質問。全部答えたら null。
@@ -205,6 +257,7 @@ class FallbackQuestions {
     'origin': '原点を確かめよう。',
     'who': '対象をはっきりさせよう。',
     'why': '体験の芯を決めよう。',
+    'motive': '理由をもう一段掘ろう。',
     'what': '形を決めよう。',
     'how': '実現方法を詰めよう。',
     'next': '次の一手を決めよう。',
@@ -376,7 +429,7 @@ class LocalMemoBuilder {
           if (entry.substantiveAnswer.isEmpty) continue;
           final field = switch (question.id) {
             'next' => 'nextStep',
-            'origin' => 'why',
+            'origin' || 'motive' => 'why',
             _ => question.id,
           };
           addSelection(field, 'a${index + 1}');
@@ -387,7 +440,7 @@ class LocalMemoBuilder {
       }
     }
     if (reviewDraft) {
-      // きっかけ（origin）と目指す体験（why）の2問以外は最新1件に絞る。
+      // きっかけ・目指す体験・作りたい理由の3問以外は最新1件に絞る。
       final whyTemplateIds = List<String>.of(selectionIds['why'] ?? const []);
       for (var index = answers.length - 1; index >= 0; index--) {
         final entry = answers[index];
@@ -406,7 +459,7 @@ class LocalMemoBuilder {
             final list = selectionIds.putIfAbsent('why', () => <String>[]);
             if (list.length < 2 && !list.contains(id)) list.insert(0, id);
           } else if (!whyTemplateIds.contains(id) &&
-              (entry.questionId == 'origin' || entry.questionId == 'why')) {
+              const {'origin', 'why', 'motive'}.contains(entry.questionId)) {
             addSelection('why', id);
           }
         } else if (!selectionIds.containsKey(field)) {
@@ -428,7 +481,7 @@ class LocalMemoBuilder {
         budget: Prompts.standardBudget,
         note: note,
       ).build(version: version, now: now, selection: selection);
-      return grounded;
+      return _complete(grounded, title);
     }
 
     String slot(String id) => slots[id] ?? '';
@@ -460,6 +513,54 @@ class LocalMemoBuilder {
       nextStep: slot('next').isEmpty ? '続きを深掘りする' : slot('next'),
       createdAt: now ?? DateTime.now(),
       version: version,
+    );
+  }
+
+  static const suggestedStep = '次に「これがあれば」と思った瞬間を、その場で1行だけ書き留めてみる';
+
+  /// 題名と最初の一歩を添え、読めば動き出せるメモにする。
+  static PlanMemo _complete(PlanMemo memo, String title) {
+    final needsStep = memo.nextStep.isEmpty;
+    return memo.copyWith(
+      what: memo.what.isEmpty ? title.trim() : memo.what,
+      nextStep: needsStep ? suggestedStep : memo.nextStep,
+      suggested: {if (needsStep) 'nextStep'},
+    );
+  }
+
+  /// 前の版で決めた欄のうち、今回答えなかったものを引き継ぐ。
+  /// 続きを掘ったら前より空になった、とならないようにする。
+  static PlanMemo carryOver(PlanMemo memo, PlanMemo previous, String title) {
+    final suggested = {...?memo.suggested};
+    final reworded = {...memo.reworded};
+    String keep(String field, {bool unset = false}) {
+      final current = memo.fieldText(field);
+      final before = previous.fieldText(field);
+      if ((current.trim().isNotEmpty && !unset) ||
+          before.trim().isEmpty ||
+          before == '（まだ掘れていない）' ||
+          before == '続きを深掘りする') {
+        return current;
+      }
+      suggested.remove(field);
+      if (previous.isSuggested(field) || previous.suggestionsUnknown) {
+        suggested.add(field);
+      }
+      if (previous.reworded.contains(field)) reworded.add(field);
+      return before;
+    }
+
+    return memo.copyWith(
+      catchCopy: keep('catch'),
+      what: keep('what', unset: memo.what == title.trim()),
+      who: keep('who'),
+      why: keep('why'),
+      how: keep('how'),
+      features: keep('features'),
+      scope: keep('scope'),
+      nextStep: keep('nextStep', unset: memo.isSuggested('nextStep')),
+      suggested: suggested,
+      reworded: reworded,
     );
   }
 

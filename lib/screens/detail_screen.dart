@@ -12,6 +12,7 @@ import '../widgets/glass.dart';
 import '../widgets/soundprint.dart';
 import '../widgets/motion.dart';
 import '../widgets/memo_input_view.dart';
+import '../widgets/own_words.dart';
 import 'concept_screen.dart';
 import 'dev_brief_screen.dart';
 import 'dig_screen.dart';
@@ -285,6 +286,8 @@ class _DetailScreenState extends State<DetailScreen> {
       '企画メモ v${memo.version}',
       if (idea.conceptSet != null) 'コンセプトと柱',
       if (input != null && input.note.isNotEmpty) '元メモ',
+      if (idea.originWords.isNotEmpty || idea.motiveWords.isNotEmpty)
+        'きっかけと作りたい理由',
       if (answers.isNotEmpty) '深掘りの質問と回答（${answers.length}件）',
     ];
     final ok = await showDialog<bool>(
@@ -584,7 +587,7 @@ class _DetailScreenState extends State<DetailScreen> {
                             Icons.description_outlined,
                             size: 18,
                           ),
-                          label: const Text('作るときのメモ'),
+                          label: const Text('AIに渡す指示文'),
                         ),
                         TextButton.icon(
                           style: _quietActionStyle(context),
@@ -774,121 +777,68 @@ class _MemoBody extends StatelessWidget {
           style: TextStyle(fontSize: 14, height: 1.6, color: labelColor),
         );
       }
-      final decided = [
-        if (memo.what.trim().isNotEmpty) ('何を作る', '企画の概要', memo.what.trim()),
-        if (memo.why.trim().isNotEmpty) ('なぜ', '背景と解きたい困りごと', memo.why.trim()),
-        if (memo.who.trim().isNotEmpty) ('誰に', '使う人と場面', memo.who.trim()),
-        if (memo.how.trim().isNotEmpty) ('どうやって', '解決の仕組みと工夫', memo.how.trim()),
-        if (memo.features.trim().isNotEmpty)
-          ('主な機能と使い方', '体験の流れ', memo.features.trim()),
-        if (memo.scope.trim().isNotEmpty)
-          ('こだわりとやらないこと', '最初の版の範囲', memo.scope.trim()),
-      ];
       final hasOpen = openQuestions.trim().isNotEmpty;
-      final hasNext = memo.nextStep.trim().isNotEmpty;
+      final catchTag = memo.originTag('catch');
+      final sections = [
+        for (final (field, label, subtitle) in [
+          if (catchTag != null) ('catch', 'キャッチコピー', ''),
+          ('what', '何を作る', '企画の概要'),
+          ('why', 'なぜ', '背景と解きたい困りごと'),
+          ('who', '誰に', '使う人と場面'),
+          ('how', 'どうやって', '解決の仕組みと工夫'),
+          ('features', '主な機能と使い方', '体験の流れ'),
+          ('scope', 'こだわりとやらないこと', '最初の版の範囲'),
+          ('nextStep', '次に試すこと', ''),
+        ])
+          if (memo.fieldText(field).trim() case final text when text.isNotEmpty)
+            (
+              memo.originTag(field),
+              field == 'nextStep'
+                  ? _nextStep(context, label, text)
+                  : _section(context, label, subtitle, text),
+            ),
+      ];
+      final blocks = <Widget>[
+        if (catchText.isNotEmpty && catchTag == null)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'キャッチコピー',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.1,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                catchText,
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  height: 1.5,
+                  color: accent,
+                ),
+              ),
+            ],
+          ),
+        for (final tag in memo.originOrder) ...[
+          if (tag != null && sections.any((s) => s.$1 == tag))
+            OriginHeading(label: tag),
+          for (final (origin, section) in sections)
+            if (origin == tag) section,
+        ],
+      ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (catchText.isNotEmpty) ...[
-            Text(
-              'キャッチコピー',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.1,
-                color: accent,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              catchText,
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                height: 1.5,
-                color: accent,
-              ),
-            ),
-            if (decided.isNotEmpty || hasNext || hasOpen)
-              const SizedBox(height: 16),
+          for (final (index, block) in blocks.indexed) ...[
+            if (index > 0) const SizedBox(height: 16),
+            block,
           ],
-          for (var i = 0; i < decided.length; i++)
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: (i < decided.length - 1 || hasNext || hasOpen) ? 16 : 0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 2,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        decided[i].$1,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.8,
-                          color: accent,
-                        ),
-                      ),
-                      Text(
-                        decided[i].$2,
-                        style: TextStyle(fontSize: 12, color: labelColor),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    decided[i].$3,
-                    style: TextStyle(
-                      fontSize: i == 0 && decided[i].$1 == '何を作る' ? 16 : 15,
-                      fontWeight: i == 0 && decided[i].$1 == '何を作る'
-                          ? FontWeight.w500
-                          : FontWeight.normal,
-                      height: 1.7,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (hasNext)
-            Padding(
-              padding: EdgeInsets.only(bottom: hasOpen ? 16 : 0),
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: accentTonalFill(context),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '次に試すこと',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.0,
-                        color: accent,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      memo.nextStep.trim(),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        height: 1.65,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          if (hasOpen && blocks.isNotEmpty) const SizedBox(height: 16),
           if (hasOpen) ...[
             Divider(color: labelColor.withValues(alpha: 0.25)),
             const SizedBox(height: 8),
@@ -911,6 +861,74 @@ class _MemoBody extends StatelessWidget {
           _row('こだわりとやらないこと', memo.scope.trim(), labelColor),
         _row('次の一歩', memo.nextStep, labelColor, last: true),
       ],
+    );
+  }
+
+  Widget _section(
+    BuildContext context,
+    String label,
+    String subtitle,
+    String text,
+  ) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.8,
+                color: accentTextColor(context),
+              ),
+            ),
+            if (subtitle.isNotEmpty)
+              Text(subtitle, style: TextStyle(fontSize: 12, color: muted)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(text, style: const TextStyle(fontSize: 15, height: 1.7)),
+      ],
+    );
+  }
+
+  Widget _nextStep(BuildContext context, String label, String text) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: accentTonalFill(context),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.0,
+              color: accentTextColor(context),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              height: 1.65,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1011,6 +1029,11 @@ class _MemoView extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
+          OwnWords(
+            idea: idea,
+            memo: memo,
+            padding: const EdgeInsets.only(bottom: 18),
+          ),
           _MemoBody(memo: memo),
           if (memo.input case final input?) ...[
             const SizedBox(height: 8),
@@ -1141,7 +1164,7 @@ class _SessionHistoryTileState extends State<_SessionHistoryTile> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Q: ${a.question}',
+                            'Q: ${a.askedText}',
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -1248,7 +1271,7 @@ class _OldMemoTileState extends State<_OldMemoTile> {
                     MemoInputView(input: input, idea: widget.idea),
                     TextButton(
                       onPressed: widget.onOpenBrief,
-                      child: const Text('この版のメモ'),
+                      child: const Text('この版の指示文'),
                     ),
                   ],
                 ],
