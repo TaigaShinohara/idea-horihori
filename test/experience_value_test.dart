@@ -24,6 +24,8 @@ const _experience = 'あとで見返したとき、読んだ日の気持ちに�
 const _motive = '感動した自分まで忘れたくない';
 
 const _aiMemo = {
+  'value': '読んで動いた自分を、なくさずに済む。',
+  'experience': '数か月後に一言を開くと、忘れていた気持ちがふっと戻る。',
   'catch': '読んだ日の気持ちに、いつでも戻れる',
   'what': '読み終えた直後に、感想をひとことだけ残せるアプリ。',
   'who': '感想を書くとなると身構えてしまう人。',
@@ -33,7 +35,7 @@ const _aiMemo = {
   'scope': '共有機能は入れない。',
   'openQuestions': '',
   'nextStep': '次に読む本で、紙に1行書いてみる。',
-  'basis': ['why=1週間たつと何も言えなくなって悔しかった', 'who=仕事で疲れている人'],
+  'basis': ['value=$_motive', 'why=1週間たつと何も言えなくなって悔しかった', 'who=仕事で疲れている人'],
 };
 
 class _AiStore extends IdeaStore {
@@ -144,9 +146,20 @@ void main() {
       expect(memo.what, isNotEmpty);
       expect(memo.why, isNotEmpty);
       expect(memo.nextStep, isNotEmpty);
+      // 回答を「なぜ」に並べず、価値と目指す体験を別の欄で言葉にする。
+      expect(find.text('目指す体験'), findsOneWidget);
+      if (ai) {
+        expect(find.text('アイデアの価値'), findsOneWidget);
+        expect(memo.value, _aiMemo['value']);
+      } else {
+        expect(memo.value, isEmpty);
+        expect(memo.experience, _experience);
+        expect(memo.why, isNot(contains(_experience)));
+      }
       if (ai) {
         // 引用が本人の回答と一致した「なぜ」だけが、提案から外れる。
         expect(memo.suggested, {
+          'experience',
           'catch',
           'what',
           'who',
@@ -214,8 +227,8 @@ void main() {
     expect(memo.how, '布団の中でも片手で書ける');
     expect(memo.features, '表紙の写真に一言そえる');
     expect(memo.scope, '点数はつけない');
-    expect(memo.suggested, {'catch', 'what', 'who', 'nextStep'});
-    expect(memo.reworded, {'why'});
+    expect(memo.suggested, {'experience', 'catch', 'what', 'who', 'nextStep'});
+    expect(memo.reworded, {'value', 'why'});
   });
 
   test('指示文と企画書は、本人の言葉・決めたこと・AIの提案を分ける', () {
@@ -417,5 +430,47 @@ void main() {
       expect(memo.isSuggested('why'), isTrue);
       expect(memo.reworded, isEmpty);
     }
+  });
+
+  test('AIへの依頼は、回答の言い直しではなく価値と体験の言語化を求める', () {
+    for (final budget in [Prompts.standardBudget, Prompts.nanoBudget]) {
+      final prompt = Prompts.summarize(
+        title: _title,
+        history: const [
+          QaEntry(questionId: 'origin', question: 'きっかけは？', answer: _origin),
+        ],
+        reviewDraft: true,
+        budget: budget,
+      );
+      expect(prompt, contains('- value:'));
+      expect(prompt, contains('- experience:'));
+      expect(prompt, contains('共通する願い'));
+    }
+    expect(
+      Prompts.reviewMemoSchema['required'],
+      containsAll(['value', 'experience']),
+    );
+  });
+
+  test('価値と目指す体験は、保存し直しても書き出しても残る', () {
+    final memo = Prompts.parseMemo(
+      jsonEncode(_aiMemo),
+      version: 1,
+      reviewDraft: true,
+      title: _title,
+    )!;
+    final restored = PlanMemo.fromJson(memo.toJson());
+    expect(restored.value, _aiMemo['value']);
+    expect(restored.experience, _aiMemo['experience']);
+    final brief = buildDevBrief(
+      Idea(
+        id: 'i',
+        title: _title,
+        createdAt: DateTime(2026),
+        memos: [restored],
+      ),
+    );
+    expect(brief, contains('### アイデアの価値'));
+    expect(brief, contains('### 目指す体験'));
   });
 }

@@ -745,6 +745,8 @@ class IdeaStore extends ChangeNotifier {
       catchCopy: edited.catchCopy.trim(),
       features: edited.features.trim(),
       scope: edited.scope.trim(),
+      value: edited.value.trim(),
+      experience: edited.experience.trim(),
       suggested: edited.suggested,
       reworded: edited.reworded,
       createdAt: _now(),

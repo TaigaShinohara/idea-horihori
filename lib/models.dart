@@ -252,6 +252,12 @@ class PlanMemo {
   /// こだわりとやらないこと（守りたい体験の約束ごと・最初の版では入れない機能）。旧データは空文字。
   final String scope;
 
+  /// アイデアの価値（それがあると何が変わり、なぜ大切か）。旧データは空文字。
+  final String value;
+
+  /// 目指す体験（使う前から使ったあとまでに、気持ちがどう変わるか）。旧データは空文字。
+  final String experience;
+
   /// 本人の回答にもとづかず、AIや定型が補った欄のキー（[suggestableFields]）。
   /// 本人が直した欄は外れる。旧データは区別が残っていないので null。
   final Set<String>? suggested;
@@ -268,6 +274,8 @@ class PlanMemo {
     'how',
     'features',
     'scope',
+    'value',
+    'experience',
     'nextStep',
   };
 
@@ -301,6 +309,8 @@ class PlanMemo {
     'how' => how,
     'features' => features,
     'scope' => scope,
+    'value' => value,
+    'experience' => experience,
     'nextStep' => nextStep,
     _ => '',
   };
@@ -331,6 +341,8 @@ class PlanMemo {
     this.catchCopy = '',
     this.features = '',
     this.scope = '',
+    this.value = '',
+    this.experience = '',
     this.suggested,
     this.reworded = const {},
   });
@@ -347,6 +359,8 @@ class PlanMemo {
     String? catchCopy,
     String? features,
     String? scope,
+    String? value,
+    String? experience,
     Set<String>? suggested,
     Set<String>? reworded,
     DateTime? createdAt,
@@ -373,6 +387,8 @@ class PlanMemo {
     catchCopy: catchCopy ?? this.catchCopy,
     features: features ?? this.features,
     scope: scope ?? this.scope,
+    value: value ?? this.value,
+    experience: experience ?? this.experience,
     suggested: suggested ?? this.suggested,
     reworded: reworded ?? this.reworded,
   );
@@ -381,9 +397,11 @@ class PlanMemo {
   bool get _whatDecided =>
       what.trim().isNotEmpty && what.trim() != input?.title.trim();
 
-  /// 中身の入った欄の名前（何を作る／誰に／なぜ／どうやって／主な機能と使い方／こだわりとやらないこと／次の一歩の順）。
+  /// 中身の入った欄の名前（アイデアの価値／目指す体験／何を作る／誰に／なぜ／どうやって／主な機能と使い方／こだわりとやらないこと／次の一歩の順）。
   /// 「まだ掘れていない」などの穴埋め文、既定の次の一歩、提案のままの欄は数えない。
   List<String> get filledFieldLabels => [
+    if (_isFilled('value')) 'アイデアの価値',
+    if (_isFilled('experience')) '目指す体験',
     if (_isFilled('what') && _whatDecided) '何を作る',
     if (_isFilled('who')) '誰に',
     if (_isFilled('why')) 'なぜ',
@@ -408,6 +426,8 @@ class PlanMemo {
     how,
     features,
     scope,
+    value,
+    experience,
   ].any((field) => field.trim().isNotEmpty);
 
   bool get hasReviewContent =>
@@ -440,6 +460,8 @@ class PlanMemo {
     if (catchCopy.isNotEmpty) 'catchCopy': catchCopy,
     if (features.isNotEmpty) 'features': features,
     if (scope.isNotEmpty) 'scope': scope,
+    if (value.isNotEmpty) 'value': value,
+    if (experience.isNotEmpty) 'experience': experience,
     if (suggested != null) 'suggested': suggested!.toList(),
     if (reworded.isNotEmpty) 'reworded': reworded.toList(),
   };
@@ -465,6 +487,8 @@ class PlanMemo {
     catchCopy: j['catchCopy'] as String? ?? '',
     features: j['features'] as String? ?? '',
     scope: j['scope'] as String? ?? '',
+    value: j['value'] as String? ?? '',
+    experience: j['experience'] as String? ?? '',
     suggested: _fieldKeys(j['suggested']),
     reworded: _fieldKeys(j['reworded']) ?? const {},
   );
@@ -561,6 +585,8 @@ int _memoTypeErrors(Object? raw) => _typeErrors(raw, {
   'catchCopy': _isString,
   'features': _isString,
   'scope': _isString,
+  'value': _isString,
+  'experience': _isString,
   'suggested': _isStringList,
   'reworded': _isStringList,
   'input': (value) => MemoInput.fromJson(value) != null,
