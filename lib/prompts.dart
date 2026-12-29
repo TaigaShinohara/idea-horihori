@@ -24,6 +24,8 @@ class Prompts {
   static const int compactNanoBudget = 750;
   static const _memoFields = ['what', 'who', 'why', 'how', 'nextStep'];
   static const _draftFields = [
+    'value',
+    'experience',
     'catch',
     'what',
     'who',
@@ -37,13 +39,21 @@ class Prompts {
   static const reviewMemoSchema = {
     'type': 'object',
     'properties': {
+      'value': {
+        'type': 'string',
+        'description': 'アイデアの価値。これがあると使う人の何が変わり、それがなぜ大切か。回答どうしのつながりから、本人がまだ言葉にしていない核心を言い切る（2〜3文）',
+      },
+      'experience': {
+        'type': 'string',
+        'description': '目指す体験。使う前の気持ち、使っている瞬間、使ったあとに残る気持ちを1つの場面で描く（2〜4文）',
+      },
       'catch': {
         'type': 'string',
         'description': '誰のどんな場面がどう良くなるかが一目で伝わるキャッチコピー（自然な1文・20〜35字目安）',
       },
       'what': {
         'type': 'string',
-        'description': '企画の概要。どんなアプリで、使うと何ができるようになり、どんな価値が届くか（3〜4文で具体的に）',
+        'description': '企画の概要。どんなアプリで、使うと何ができるようになるか（2〜3文で具体的に）',
       },
       'who': {
         'type': 'string',
@@ -51,7 +61,7 @@ class Prompts {
       },
       'why': {
         'type': 'string',
-        'description': '背景と解きたい困りごと。思いついたきっかけや実体験の不便さ、今のやり方で足りない理由、解消したあとの理想の状態（3〜5文で具体的に）',
+        'description': '背景と解きたい困りごと。思いついたきっかけや実体験の不便さ、今のやり方で足りない理由（2〜4文で具体的に）',
       },
       'how': {
         'type': 'string',
@@ -87,7 +97,8 @@ class Prompts {
 
   /// 本人の言葉と、AIが補った提案を見分けるための指示。
   static const basisRule =
-      '- why には、きっかけと作りたい理由を本人が話した言葉のまま残し、言い換えて弱めない\n'
+      '- 回答の文をつないだだけの項目を作らない。本人の言葉は別の場所にそのまま載るので、ここでは繰り返さず、意味を一段深く言葉にする\n'
+      '- きっかけ・目指す体験・作りたい理由に共通する願いを見つけ、value と experience の芯にする。本人の気持ちの強さは弱めず、回答にない事実は作らない\n'
       '- basis: 本人の回答や元メモに直接書かれている内容で書いた項目だけ、"why=回答から一字一句写した短い引用" の形で並べる。'
       'あなたが考えて補った項目は basis に入れない';
 
@@ -263,6 +274,8 @@ class Prompts {
   }
 
   static String _memoText(PlanMemo memo, int budget) => [
+    if (memo.value.trim().isNotEmpty) ('アイデアの価値', memo.value),
+    if (memo.experience.trim().isNotEmpty) ('目指す体験', memo.experience),
     ('What', memo.what),
     ('誰に', memo.who),
     ('なぜ', memo.why),
@@ -684,31 +697,39 @@ $descriptions
     if (reviewDraft) {
       const plainFormat =
           '\n出力はJSONのみ（コードフェンス禁止）:\n'
-          '{"catch":"キャッチコピー","what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","features":"主な機能と使い方","scope":"こだわりとやらないこと","openQuestions":"未確認のこと","nextStep":"次に試すこと","basis":["why=回答からの引用"]}';
+          '{"value":"アイデアの価値","experience":"目指す体験","catch":"キャッチコピー","what":"何を作るか","who":"誰のためか","why":"どんな困りごとを解くか","how":"どうやって助けるか","features":"主な機能と使い方","scope":"こだわりとやらないこと","openQuestions":"未確認のこと","nextStep":"次に試すこと","basis":["why=回答からの引用"]}';
       final isCompact = budget <= nanoBudget;
       if (isCompact) {
+        // 端末AIは入力の枠が小さいので、欄の説明はルール側だけに書く。
+        const compactFormat =
+            '\nJSONのみ:\n'
+            '{"value":"価値","experience":"体験","catch":"見出し","what":"概要","who":"人","why":"背景","how":"工夫","features":"機能","scope":"範囲","openQuestions":"未確認","nextStep":"一歩","basis":["why=引用"]}';
         return '''
-アプリのアイデア「$titleText」を、誰が読んでも内容が正確に伝わる詳細な企画書の下書きに整理してください。役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
+アプリのアイデア「$titleText」を、誰が読んでも伝わる詳細な企画書の下書きにしてください。役割: ${style.personaPrompt}$notePart$historyHeading$historyPart$previousPart$conceptPart
 ルール:
-- 元メモの制約と回答を守り、1行の断片メモにせず「なぜ→誰に→何を作る→どうやって→主な機能と使い方→こだわりとやらないこと→次の一歩」が一本の筋として自然につながるよう各項目2〜4文で具体的に書く
+- 元メモの制約と回答を守り、回答の断片を並べず、value を芯に全項目が一本の筋でつながるよう具体的に書く
 - $plainWordsLine
+- value: これがあると何が変わり、なぜ大切か。回答に共通する願いを言い切る（2文）
+- experience: 使う前の気持ちが使ったあとどう変わるかを1つの場面で（2〜3文）
 - catch: 場面の変化が伝わるキャッチコピー（1文・20〜35字）
-- what: どんなアプリで何ができるかの概要（2〜3文）
-- why: きっかけ・困りごと・理想を本人の言葉のまま（3〜4文）
-- who: 使う人と具体的な利用場面（2〜3文）
-- how: 無理なく解決する仕組みと工夫（2〜3文）
+- what: どんなアプリで何ができるか（1〜2文）
+- why: きっかけの奥にある困りごと（2文）
+- who: 使う人と利用場面（2文）
+- how: 無理なく解決する仕組み（2文）
 - features: 開いてからの流れと中心機能（「・」の箇条書き3〜4点）
 - scope: 守る使い心地と最初の版であえて入れない機能（2〜3文）
 - nextStep: すぐ手元で試す一歩と確かめる点（1〜2文）
 - basis: 本人が答えた項目だけ "why=回答から写した短い引用" で並べ、補った項目は入れない
-- すべての項目を必ず埋めてください。未決の項目も全体から最善の具体案で補い、検証が必要な仮説だけ openQuestions に書く。${structuredOutput ? '' : plainFormat}
+- すべての項目を必ず埋めてください。未決の項目も全体から最善の具体案で補い、検証が必要な仮説だけ openQuestions に書く。${structuredOutput ? '' : compactFormat}
 ''';
       }
       const detailRules = '''
 - 1〜2行の簡単なメモにとどめず、初めて読む人にもアプリの全体像・使う場面・画面や機能の流れ・作る範囲が具体的に伝わる詳細な企画書にする
+- value: アイデアの価値。これがあると使う人の何が変わり、それがなぜ大切なのかを言い切る。機能の説明や「便利になる」のような一般論で終わらせず、本人がまだ言葉にしていない核心まで踏み込む（2〜3文）
+- experience: 目指す体験。使う前の気持ち、使っている瞬間、使ったあとに残る気持ちを、1つの具体的な場面として描く。機能名は並べない（2〜4文）
 - catch: 誰のどんな場面がどう良くなるかが一目で伝わるキャッチコピー（自然な1文・20〜35字目安。大げさな宣伝文句や意味の曖昧な造語は避ける）
-- what: 企画の概要。どんなアプリで、使うと何ができるようになり、日常や作業がどう変わるかを具体的に書く（3〜4文）
-- why: 背景と解きたい困りごと。思いついたきっかけや実体験のモヤモヤ、既存のやり方や他アプリで足りない理由、解消したあとに得られる理想の状態を掘り下げて書く（3〜5文）
+- what: 企画の概要。どんなアプリで、使うと何ができるようになるかを具体的に書く（2〜3文）
+- why: 背景と解きたい困りごと。思いついたきっかけや実体験のモヤモヤ、既存のやり方や他アプリで足りない理由を掘り下げて書く（2〜4文）
 - who: 使う人と具体的な場面。どんな人が、いつ・どこで・どんな状況や気持ちのときにこのアプリを開きたくなるかを情景が浮かぶように書く（3〜4文）
 - how: 解決の仕組みと工夫。困りごとを無理なく解く中心の仕組みと、入力や操作の手間を減らして続けやすくする具体的な工夫を書く（3〜4文）
 - features: 主な機能と使い方。アプリを開いてから目的を果たすまでの体験の流れに沿って、中心になる機能を「・」の箇条書き（3〜5項目、各項目で何ができるか具体的に説明）で書く
@@ -997,6 +1018,8 @@ ${_memoText(memo, budget)}${note.isEmpty ? '' : '\n元メモ: ${_clip(note, budg
         how: values['how'] ?? '',
         features: values['features'] ?? '',
         scope: values['scope'] ?? '',
+        value: values['value'] ?? '',
+        experience: values['experience'] ?? '',
         nextStep: values['nextStep'] ?? '',
         openQuestions: values['openQuestions'] ?? '',
         catchCopy: values['catch'] ?? '',

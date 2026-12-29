@@ -481,7 +481,12 @@ class LocalMemoBuilder {
         budget: Prompts.standardBudget,
         note: note,
       ).build(version: version, now: now, selection: selection);
-      return _complete(grounded, title);
+      return _separateExperience(
+        _complete(grounded, title),
+        title: title,
+        note: note,
+        answers: answers,
+      );
     }
 
     String slot(String id) => slots[id] ?? '';
@@ -514,6 +519,33 @@ class LocalMemoBuilder {
       createdAt: now ?? DateTime.now(),
       version: version,
     );
+  }
+
+  /// 「どんな体験にしたい？」の答えを、「なぜ」とは別の欄に置く。
+  static PlanMemo _separateExperience(
+    PlanMemo memo, {
+    required String title,
+    required String note,
+    required List<QaEntry> answers,
+  }) {
+    final index = answers.lastIndexWhere(
+      (entry) =>
+          _matchesTemplate(entry, FallbackQuestions.experienceQuestion) &&
+          entry.substantiveAnswer.isNotEmpty,
+    );
+    if (index < 0) return memo;
+    final experience = answers[index].substantiveAnswer;
+    // 迷いのある答えは「未確認のこと」に入っているので、移さない。
+    if (!memo.why.contains(experience)) return memo;
+    final rest = build(
+      title: title,
+      note: note,
+      answers: [...answers]..removeAt(index),
+      version: memo.version,
+      now: memo.createdAt,
+      reviewDraft: true,
+    );
+    return memo.copyWith(why: rest.why, experience: experience);
   }
 
   static const suggestedStep = '次に「これがあれば」と思った瞬間を、その場で1行だけ書き留めてみる';
@@ -558,6 +590,8 @@ class LocalMemoBuilder {
       how: keep('how'),
       features: keep('features'),
       scope: keep('scope'),
+      value: keep('value'),
+      experience: keep('experience'),
       nextStep: keep('nextStep', unset: memo.isSuggested('nextStep')),
       suggested: suggested,
       reworded: reworded,

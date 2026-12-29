@@ -628,7 +628,7 @@ void main() {
         reviewDraft: true,
         structuredOutput: false,
       );
-      expect(reviewPrompt, contains('{"catch":"キャッチコピー","what":"何を作るか"'));
+      expect(reviewPrompt, contains('{"value":"アイデアの価値","experience":"目指す体験","catch":"キャッチコピー","what":"何を作るか"'));
     });
   });
 
@@ -980,6 +980,8 @@ void main() {
             return prompts.length == 1
                 ? '{"catch":"思い出の味を、もう一度。","what":"レシピを残すアプリ"'
                 : jsonEncode({
+                    'value': '家族の味が、作った人がいなくなっても消えない。',
+                    'experience': '台所で写真を開くと、あの味をもう一度作れる。',
                     'catch': '思い出の味を、もう一度。',
                     'what': 'レシピを残すアプリ',
                     'who': '家族の味を残したい人',

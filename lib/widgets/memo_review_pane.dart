@@ -50,6 +50,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
   late final _who = _createField('who', widget.memo.who);
   late final _why = _createField('why', widget.memo.why);
   late final _how = _createField('how', widget.memo.how);
+  late final _value = _createField('value', widget.memo.value);
+  late final _experience = _createField('experience', widget.memo.experience);
   late final _features = _createField('features', widget.memo.features);
   late final _scope = _createField('scope', widget.memo.scope);
   late final _openQuestions = _createField(
@@ -85,6 +87,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       _who,
       _why,
       _how,
+      _value,
+      _experience,
       _features,
       _scope,
       _openQuestions,
@@ -110,6 +114,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
       'who': _who.controller.text,
       'why': _why.controller.text,
       'how': _how.controller.text,
+      'value': _value.controller.text,
+      'experience': _experience.controller.text,
       'features': _features.controller.text,
       'scope': _scope.controller.text,
       'nextStep': _nextStep.controller.text,
@@ -125,6 +131,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
         who: _who.controller.text,
         why: _why.controller.text,
         how: _how.controller.text,
+        value: _value.controller.text,
+        experience: _experience.controller.text,
         features: _features.controller.text,
         scope: _scope.controller.text,
         openQuestions: _openQuestions.controller.text,
@@ -462,6 +470,26 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
     final sections = <(String, Widget)>[
       if (!_catchInHeadline && _visible('catch', _catch))
         ('catch', _section(keyName: 'catch', field: _catch, label: 'キャッチコピー')),
+      if (_visible('value', _value))
+        (
+          'value',
+          _section(
+            keyName: 'value',
+            field: _value,
+            label: 'アイデアの価値',
+            hintText: 'これがあると何が変わり、なぜそれが大切か',
+          ),
+        ),
+      if (_visible('experience', _experience))
+        (
+          'experience',
+          _section(
+            keyName: 'experience',
+            field: _experience,
+            label: '目指す体験',
+            hintText: '使う前の気持ちが、使ったあとにどう変わるか',
+          ),
+        ),
       if (_visible('what', _what) && (_editing == 'what' || !_titleIsLead))
         ('what', _lead()),
       if (_visible('why', _why))
@@ -551,6 +579,8 @@ class _MemoReviewPaneState extends State<MemoReviewPane> {
   Widget _addMore() {
     final items = [
       ('catch', 'キャッチコピー', _catch),
+      ('value', 'アイデアの価値', _value),
+      ('experience', '目指す体験', _experience),
       ('what', '何を作る', _what),
       ('why', 'なぜ', _why),
       ('who', '誰に', _who),

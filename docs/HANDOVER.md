@@ -35,6 +35,7 @@
 - iPhone の Google 戻りURLは `.local/dart-defines.env` の `GOOGLE_IOS_CLIENT_ID` があるときだけ、`.local/ios-google.xcconfig` に書き出す。
 - Macのデバッグ検証はFlutter SDK、JDK、Android SDKを用意し、`flutter build apk --debug --target-platform android-arm64` を使う。Flutter経由のGradleはリポジトリのwrapper指定に従う。
 - 署名： 専用キーストア `.local/idea-horihori.keystore`（2026-12-06 作成。`.local/` は git 管理外。復元手順は README の「署名」）。以前の `horihori.keystore` で署名した版には上書きインストールできない
+- 実機の更新は `adb install -r` だけを使う。`flutter install` は旧版を先にアンインストールし、保存したアイデアを消す（2026-12-26 に発生。自動バックアップは切ってあるため戻せない）
 - APK のファイル名はドット1つだけ（例 `アイデアホリホリ_v0-6-3.apk`）
 
 ## 経緯メモ

@@ -782,6 +782,8 @@ class _MemoBody extends StatelessWidget {
       final sections = [
         for (final (field, label, subtitle) in [
           if (catchTag != null) ('catch', 'キャッチコピー', ''),
+          ('value', 'アイデアの価値', ''),
+          ('experience', '目指す体験', ''),
           ('what', '何を作る', '企画の概要'),
           ('why', 'なぜ', '背景と解きたい困りごと'),
           ('who', '誰に', '使う人と場面'),
